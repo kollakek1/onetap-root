@@ -1,19 +1,119 @@
-# OneTap Root
+<p align="center">
+  <img src="docs/screenshots/cover.png" alt="OneTap Root — временный root до перезагрузки в Material 3" width="100%">
+</p>
 
-OneTap Root — Android-приложение (Kotlin, Jetpack Compose, Material 3 / Material You) и нативный
-harness для **временного root до перезагрузки** на iQOO Neo10 через CVE-2026-99491 (Wacom
-sibling `touch_input` UAF) с загрузкой KernelSU LKM. Bootloader не разблокируется, разделы не
-прошиваются, `/system` не изменяется, данные не стираются.
+<p align="center">
+  <a href="https://github.com/kollakek1/onetap-root/releases/latest"><img src="https://img.shields.io/github/v/release/kollakek1/onetap-root?include_prereleases&style=for-the-badge&logo=github&label=release" alt="Release"></a>
+  <img src="https://img.shields.io/badge/license-MIT-3ddc84?style=for-the-badge" alt="License MIT">
+  <img src="https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin 2.0.21">
+  <img src="https://img.shields.io/badge/Compose-Material%203-006874?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose Material 3">
+  <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+">
+  <img src="https://img.shields.io/badge/device-iQOO%20Neo10%20PD2425-1f6feb?style=for-the-badge" alt="iQOO Neo10 PD2425">
+</p>
 
-> **Статус:** нативный harness и цепочка `leak → UAF → cred uid 0 → SELinux permissive →
-> hooks_defend gate → KernelSU LKM → su` проверены на реальном устройстве (iQOO Neo10 PD2425,
-> build `PD2425_A_17.2.15.3.W10`): `kernelsu` Live в `/proc/modules`,
-> `su -c id` → `uid=0(root) context=u:r:ksu:s0`, SELinux возвращён в `Enforcing`.
-> Android-приложение собирается (`assembleDebug`), 137 JVM unit-тестов проходят.
-> **Полный E2E-прогон из самого APK через Shizuku на устройстве ещё не выполнялся** (телефон был
-> отключён от ADB сразу после подтверждения рута) — это первый шаг проверки на железе.
+<h3 align="center">Временный root до перезагрузки — в одно касание</h3>
+<p align="center">
+  Material 3 / Material You приложение и нативный harness для CVE-2026-99491 (Wacom UAF) с загрузкой KernelSU LKM.<br>
+  Без разблокировки bootloader · без прошивки · без изменения <code>/system</code> · без стирания данных.
+</p>
+
+<p align="center">
+  <a href="https://github.com/kollakek1/onetap-root/releases/latest"><b>⬇️ Скачать APK</b></a>
+  &nbsp;·&nbsp;
+  <a href="#-ограничения-и-предупреждения-прочитать-обязательно"><b>⚠️ Ограничения</b></a>
+  &nbsp;·&nbsp;
+  <a href="docs/INTEGRATION.md"><b>📘 Интеграция</b></a>
+  &nbsp;·&nbsp;
+  <a href="docs/ROOT-PIPELINE.md"><b>🔧 Пайплайн</b></a>
+  &nbsp;·&nbsp;
+  <a href="docs/design-m3.md"><b>🎨 Дизайн</b></a>
+</p>
 
 ---
+
+> [!CAUTION]
+> **Проект экспериментальный и временный.** Root действует только до перезагрузки и только на
+> iQOO Neo10 (PD2425) со сборкой `PD2425_A_17.2.15.3.W10` / ядром
+> `6.1.172-android14-11-maybe-dirty`. Используется kernel UAF и обход вендорской защиты
+> `hooks_defend` — возможны panic/перезагрузка. Полный список ограничений —
+> [ниже](#-ограничения-и-предупреждения-прочитать-обязательно).
+
+## ✨ Возможности
+
+- **One Tap Root** — большая hero-кнопка с подтверждением, понятным таймлайном из 6 шагов и
+  живой лог-консолью.
+- **Material 3 / Material You** — dynamic color на Android 12+, фирменная fallback-палитра
+  (deep teal), светлая/тёмная/системная тема, edge-to-edge, RU/EN локализация.
+- **Карточка устройства** — модель, Android, build, ядро, SELinux и статус поддержки.
+- **Пайплайн под капотом** — проверка устройства → KASLR slide → привязка `ko_bound.ko` /
+  `hd_bound.ko` под текущий slide → UAF-цепочка → SELinux permissive window → снятие
+  `hooks_defend` gate → загрузка KernelSU LKM → `su -c id` → возврат `Enforcing`.
+- **Безопасные дефолты** — `allowBackup=false`, один exported launcher-компонент, Shizuku
+  запрашивается только при наличии, payload валидируется по контракту (ELF, ключи
+  `target.conf`, маркеры `stage.sh`).
+- **Документация** — пайплайн, контракт payload, дизайн-система и отчёт о проверке.
+
+## 📸 Скриншоты
+
+> Рендеры `@Preview` реальных Compose-экранов (RU, light/dark). На устройстве UI ещё не
+> снимался — телефон был отключён от ADB сразу после подтверждения рута.
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/screenshots/home-idle-light.png" width="260" alt="Главная — ожидание"><br><sub><b>Главная</b> · ожидание</sub></td>
+    <td align="center"><img src="docs/screenshots/home-running-light.png" width="260" alt="Выполнение"><br><sub><b>Выполнение</b> · UAF-цепочка</sub></td>
+    <td align="center"><img src="docs/screenshots/home-success-dark.png" width="260" alt="Успех"><br><sub><b>Успех</b> · Root активен</sub></td>
+    <td align="center"><img src="docs/screenshots/home-failure-dark.png" width="260" alt="Ошибка"><br><sub><b>Ошибка</b> · диагностика</sub></td>
+  </tr>
+</table>
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/screenshots/settings-light.png" width="240" alt="Настройки — светлая тема"><br><sub><b>Настройки</b> · Material You</sub></td>
+    <td align="center"><img src="docs/screenshots/settings-dark.png" width="240" alt="Настройки — тёмная тема"><br><sub><b>Настройки</b> · тёмная тема</sub></td>
+    <td align="center"><img src="docs/screenshots/about-light.png" width="240" alt="О приложении"><br><sub><b>О приложении</b> · кредиты</sub></td>
+    <td align="center"><img src="docs/screenshots/app-running-english-dark.png" width="240" alt="English, выполнение"><br><sub><b>English</b> · выполнение</sub></td>
+  </tr>
+</table>
+
+<details>
+<summary><b>Ещё скриншоты</b> (диалог подтверждения, история, главная целиком)</summary>
+<br>
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/screenshots/confirm-root-dialog.png" width="230" alt="Диалог подтверждения"><br><sub>Подтверждение запуска</sub></td>
+    <td align="center"><img src="docs/screenshots/history-light.png" width="230" alt="История"><br><sub>История запусков</sub></td>
+    <td align="center"><img src="docs/screenshots/app-idle-light.png" width="230" alt="Главная целиком"><br><sub>App shell · Главная</sub></td>
+  </tr>
+</table>
+</details>
+
+## ⚙️ Как это работает
+
+```mermaid
+flowchart LR
+    A["Shizuku / ADB shell<br/>uid 2000"] --> B["Проверка устройства<br/>PD2425 · 6.1.172 · 17.2.15.3.W10"]
+    B --> C["Калибровка<br/>KASLR slide + привязка KO"]
+    C --> D["UAF Wacom<br/>cred → uid 0 · full caps"]
+    D --> E["SELinux Permissive<br/>окно selinux_state − 7"]
+    E --> F["gate: hooks_defend<br/>module_notify_list + kprobe load_module"]
+    F --> G["KernelSU LKM<br/>loadko ko_bound.ko"]
+    G --> H["Enforcing restored<br/>su -c id → u:r:ksu:s0"]
+```
+
+1. **Калибровка.** `wacom99491 leak --profile target.conf` (read-only) получает KASLR slide.
+   `KoBinder` (порт `patch_ko.js` + `bind_helper.js` на Kotlin) привязывает `ko_src.ko` и
+   `hd_src.ko` к текущему slide.
+2. **UAF-цепочка.** `wacom99491 run` находит `cred` дочернего процесса и патчит его на
+   `uid=0` + `cap_bset=0x1ffffffffff`, открывает SELinux permissive window и будит child.
+3. **Vendor gate.** `stage.sh` (uid 0) копирует `ksud` в `/data/adb/ksud`, вызывает
+   `wacom99491 gate`: очищает `module_notify_list`, находит в `kprobe_table` агрегированный
+   kprobe на `load_module` и обнуляет `pre_handler` у `hooks_defend`. `init_module`-проба
+   перестаёт возвращать `EPERM` (`ENOEXEC` на мусоре = gate открыт).
+4. **KernelSU.** `loadko ko_bound.ko allow_shell=1` → `kernelsu` Live в `/proc/modules`.
+5. **Финал.** `Enforcing` возвращается, `su -c id` даёт `uid=0(root) context=u:r:ksu:s0`.
+
+Подробные диаграммы и коды ошибок — в [docs/ROOT-PIPELINE.md](docs/ROOT-PIPELINE.md).
 
 ## ⚠️ Ограничения и предупреждения (прочитать обязательно)
 
@@ -26,25 +126,20 @@ sibling `touch_input` UAF) с загрузкой KernelSU LKM. Bootloader не �
    - build `PD2425_A_17.2.15.3.W10`;
    - kernel `6.1.172-android14-11-maybe-dirty` (SPL 2026-12-01).
    Профиль `target.conf`, `ksyms.txt`, vermagic и смещения KO привязаны к этому ядру.
-   На других устройствах, других сборках или после OTA/обновления безопасности **ничего не
-   гарантируется**: потребуется новая калибровка из `boot.img` (код калибратора в планах), а
-   исправленная уязвимость или изменённый `hooks_defend` могут полностью сломать цепочку.
+   На других устройствах, сборках или после OTA/обновления безопасности **ничего не
+   гарантируется**: нужна новая калибровка из `boot.img`, а исправленная уязвимость или
+   изменённый `hooks_defend` могут полностью сломать цепочку.
 3. **Нужен shell uid 2000 через Shizuku или ADB.** Само приложение — обычный sandbox-процесс и
-   не имеет доступа к `/dev/uhid` и tracefs. Запуск идёт через Shizuku (приложение Shizuku
-   должно быть установлено, запущено и ему выдано разрешение) либо вручную из `adb shell`.
-   Без Shizuku движок вернёт `SHIZUKU_UNAVAILABLE`.
-4. **Эксплойт использует kernel UAF и обход вендорской защиты `hooks_defend`.** Возможны
-   падение ядра (panic), перезагрузка, нестабильность USB/ввода или зависание процесса.
-   Использовать только на своём устройстве и на свой риск; перед запуском сделайте бэкап.
-   Дисциплина: одна попытка на загрузку; после неудачного post-UAF прогона — перезагрузка, а не
-   повтор в той же загрузке; «припаркованные» процессы с пропатченными creds не убивать.
+   не имеет доступа к `/dev/uhid` и tracefs. Без Shizuku движок вернёт `SHIZUKU_UNAVAILABLE`.
+4. **Kernel UAF + обход вендорской защиты.** Возможны panic, перезагрузка, нестабильность
+   USB/ввода или зависание процесса. Использовать только на своём устройстве и на свой риск;
+   перед запуском сделайте бэкап. Дисциплина: одна попытка на загрузку; после неудачного
+   post-UAF прогона — перезагрузка; «припаркованные» процессы с пропатченными creds не убивать.
 5. **KernelSU LKM загружается вручную.** APK менеджера KernelSU (`me.weishu.kernelsu`) в
-   комплект не входит; часть функций/модулей/overlayfs может быть недоступна в такой
-   временной LKM-конфигурации. Проверено: `kernelsu` Live и `su -c id` из shell/ADB
-   (домен `u:r:ksu:s0`, capabilities `0xffffffff`).
-6. **SELinux на время прогона переводится в Permissive** (окно через `selinux_state - 7`) и в
-   конце возвращается в `Enforcing`. Если прогон аварийно завершится/зависнет, устройство может
-   остаться в Permissive до перезагрузки.
+   комплект не входит; часть функций/модулей/overlayfs может быть недоступна. Проверено:
+   `kernelsu` Live и `su -c id` из shell/ADB (`u:r:ksu:s0`, capabilities `0xffffffff`).
+6. **SELinux на время прогона переводится в Permissive** и в конце возвращается в `Enforcing`.
+   При аварийном завершении/зависании устройство может остаться в Permissive до перезагрузки.
 7. **Приложение не проверено end-to-end на устройстве.** Нативный payload проверен вручную из
    `adb shell`; APK собран и покрыт unit-тестами, но реальный запуск из UI через Shizuku
    (включая on-device привязку KO и staged-копирование) нужно проверить на телефоне.
@@ -53,47 +148,17 @@ sibling `touch_input` UAF) с загрузкой KernelSU LKM. Bootloader не �
    Всё обратимо перезагрузкой; однако гарантий сохранности данных при kernel-эксплойте нет.
 9. **Исследовательское/образовательное использование.** Не запускать на чужих устройствах, не
    распространять для атак. Уязвимость может быть закрыта обновлением; проект не несёт
-   ответственности за «кирпич», потерю данных, банковские приложения, отказ гарантии или
-   нарушение законодательства.
+   ответственности за «кирпич», потерю данных, отказ гарантии или нарушение законодательства.
 10. **Ограничения калибровки:** встроен только профиль под `17.2.15.3.W10`. Загрузка
     произвольного `boot.img`/OTA и автоматическая калибровка в UI пока не реализованы
-    (см. `docs/INTEGRATION.md`).
+    (см. [docs/INTEGRATION.md](docs/INTEGRATION.md)).
 
----
+## 🚀 Установка и сборка
 
-## Что умеет приложение
+**Готовый APK:** [Releases → `v0.1.0-alpha`](https://github.com/kollakek1/onetap-root/releases/tag/v0.1.0-alpha)
+(`app-release.apk`, подписан debug-keystore).
 
-- **Dashboard (Material 3):** карточка устройства (модель, Android, ядро, build, SELinux),
-  статус root, большая кнопка «One Tap Root» с диалогом подтверждения, таймлайн шагов
-  (`Проверка устройства → Калибровка ядра → UAF-цепочка → Открытие vendor gate → Загрузка
-  KernelSU → Проверка root`), лог-консоль, результат, предупреждение «root только до перезагрузки».
-- **Settings:** тема (системная/светлая/тёмная), Material You dynamic color, язык RU/EN.
-- **About / History / Help:** версия, кредиты, история запусков (в памяти), ограничения.
-- **Core:** модели состояния, `RootEngine`/`DefaultRootEngine`, `ShellExecutor` (Shizuku через
-  reflection + fallback), `RootViewModel` (StateFlow), парсинг логов `P99491_*` / `[stage]` /
-  `STAGE_OK`, on-device привязка KO (`KoBinder` — порт `patch_ko.js` + `bind_helper.js`).
-- **Payload** лежит в `app/src/main/assets/payload/` и валидируется `PayloadContract`.
-
-## Структура репозитория
-
-```
-OneTapRoot/
-├─ app/src/main/java/com/onetap/root/
-│  ├─ MainActivity.kt          # host: ViewModel + UiBridge + OneTapRootApp
-│  ├─ core/                    # модели, engine, shell (Shizuku), KoBinder, ViewModel
-│  └─ ui/                      # Material 3 тема, компоненты, экраны, строки RU/EN
-├─ app/src/main/assets/payload/ # wacom99491, target.conf, ksyms.txt, ksud, stage.sh,
-│                               # ko_src.ko, hd_src.ko, ko.properties
-├─ app/src/test/               # 137 JVM unit-тестов ядра
-├─ native/p99491/              # исходники нативного harness (C, hd/vrhd.c)
-├─ docs/                       # ROOT-PIPELINE.md, INTEGRATION.md, design-m3.md, skills-*.md
-└─ gradlew.bat                 # Gradle wrapper 8.9 (AGP 8.7.3, Kotlin 2.0.21, JDK 17)
-```
-
-## Сборка
-
-Требования: JDK 17, Android SDK (`platforms;android-35`, `build-tools;35.0.0`), путь к SDK в
-`local.properties` (`sdk.dir=...`).
+**Из исходников** (нужны JDK 17 и Android SDK: `platforms;android-35`, `build-tools;35.0.0`):
 
 ```powershell
 $env:JAVA_HOME = "C:\path\to\jdk-17"
@@ -101,61 +166,73 @@ $env:JAVA_HOME = "C:\path\to\jdk-17"
 .\gradlew.bat --console=plain --no-daemon testDebugUnitTest
 ```
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`.
+APK: `app/build/outputs/apk/debug/app-debug.apk`. Путь к SDK — в `local.properties`
+(`sdk.dir=...`).
 
-> Если `java` в PATH — JDK 25 (как на машине разработки), задайте `JAVA_HOME` на JDK 17 или
-> раскомментируйте `org.gradle.java.home` в `gradle.properties`. Release сейчас подписан
-> debug-keystore (см. `app/build.gradle.kts`) — для публикации нужен свой keystore.
+**Использование:** установить и запустить [Shizuku](https://shizuku.rikka.app/), выдать
+приложению разрешение Shizuku, открыть OneTap Root → «One Tap Root» → подтвердить.
+После успеха: `su -c id` из ADB/терминала → `uid=0(root) context=u:r:ksu:s0`.
 
-## Использование
+## 🧱 Структура репозитория
 
-1. Установить и запустить Shizuku (через ADB/беспроводную отладку), выдать приложению
-   разрешение Shizuku.
-2. Установить APK, открыть OneTap Root, нажать «One Tap Root» и подтвердить.
-3. Приложение:
-   - проверит устройство и ядро (`uname -r`, build, SELinux);
-   - зальёт payload в `/data/local/tmp/onetap/` через shell;
-   - получит KASLR slide (`wacom99491 leak`), привяжет `ko_src.ko`/`hd_src.ko` под slide;
-   - запустит `wacom99491 run --stage stage.sh --expect-slide <slide>`;
-   - stage (uid 0) обнулит `module_notify_list`, найдёт kprobe `load_module` в
-     `kprobe_table` (включая агрегированный kprobe) и обнулит `pre_handler` у
-     `hooks_defend`, загрузит `ko_bound.ko` (KernelSU), вернёт `Enforcing`, напишет `STAGE_OK`;
-   - проверит `kernelsu` в `/proc/modules` и `su -c id`.
-4. После успеха: `su -c id` из ADB/терминала → `uid=0(root) context=u:r:ksu:s0`.
-
-Ручной запуск из ADB (как проверялось на устройстве):
-
-```sh
-adb shell
-cd /data/local/tmp/iq15/99491c/work
-../tools/wacom99491 leak --profile target.conf
-# (привязать KO под полученный slide)
-../tools/wacom99491 run --profile target.conf --stage stage.sh --expect-slide 0x...
+```
+OneTapRoot/
+├─ app/src/main/java/com/onetap/root/
+│  ├─ MainActivity.kt           # host: ViewModel + UiBridge + OneTapRootApp
+│  ├─ core/                     # модели, engine, shell (Shizuku), KoBinder, ViewModel
+│  └─ ui/                       # Material 3 тема, компоненты, экраны, строки RU/EN
+├─ app/src/main/assets/payload/ # wacom99491, target.conf, ksyms.txt, ksud, stage.sh,
+│                               # ko_src.ko, hd_src.ko, ko.properties
+├─ app/src/test/                # 137 JVM unit-тестов ядра
+├─ native/p99491/               # исходники нативного harness (C, hd/vrhd.c)
+├─ docs/                        # ROOT-PIPELINE.md, INTEGRATION.md, design-m3.md,
+│                               # screenshots/, skills-*.md
+└─ gradlew.bat                  # Gradle wrapper 8.9 (AGP 8.7.3, Kotlin 2.0.21, JDK 17)
 ```
 
-## Payload (assets/payload)
+## 📦 Payload (`assets/payload`)
 
 | Файл | Назначение | SHA-256 |
 |---|---|---|
-| `wacom99491` | нативный harness (исправленный `build_profile_check`, режимы `gate`/`kprobe` bucket) | `411dd29945323ac9267a0179ecc34057800a3afac94f3c18cf3d0e58b565d222` |
-| `target.conf` | профиль под 17.2.15.3.W10 (+ `sym_modules`) | `ca3d72e850f897e38cc841c347b12f54cd2ff9e380eb8eb6521aeac7881547ec` |
-| `ksyms.txt` | kallsyms из boot.img | `92ff0b574eefecfa0f686cdbd63232a4fee93e0afaa03619fb9073546088af0e` |
-| `ksud` | KernelSU daemon (`su`/`ksud`) | `08f891d2a58e530458d9ee0554734a351449a9b9b5929fe30287fc728b133bc4` |
-| `stage.sh` | uid-0 stage: cap check, `gate`, `loadko ko_bound.ko`, Enforcing | `6230aaaba494083b9123a2a893ea7d45e82778c799ad7e27f885f56041c37bbe` |
-| `ko_src.ko` | несвязанный KernelSU LKM | `47bca54a1312e160545e526aad6a76fe0f8e6748cc155cbdcae0344a22d4c10d` |
-| `hd_src.ko` | `vrhd.ko` helper (GPL-2.0-only) | `490329232bbdd6dc263a4e15e4472940c4b5576764d7259658b9d97b8e359072` |
-| `ko.properties` | `module_size=1088`, vermagic, release | `7025a9f9588921de00965421f7808332b0edfb47e353a50d0653c75d5662d6e3` |
+| `wacom99491` | нативный harness (исправленный `build_profile_check`, gate по bucket `kprobe_table`) | `411dd299…65d222` |
+| `target.conf` | профиль под 17.2.15.3.W10 (+ `sym_modules`) | `ca3d72e8…1547ec` |
+| `ksyms.txt` | kallsyms из boot.img | `92ff0b57…088af0e` |
+| `ksud` | KernelSU daemon (`su`/`ksud`) | `08f891d2…33bc4` |
+| `stage.sh` | uid-0 stage: cap check, `gate`, `loadko ko_bound.ko`, Enforcing | `6230aaab…c37bbe` |
+| `ko_src.ko` | несвязанный KernelSU LKM | `47bca54a…d4c10d` |
+| `hd_src.ko` | `vrhd.ko` helper (GPL-2.0-only) | `49032923…59072` |
+| `ko.properties` | `module_size=1088`, vermagic, release | `7025a9f9…62d6e3` |
 
-## Лицензии и кредиты
+## 🧪 Проверки
 
-- Код приложения и модификации harness — **MIT** (`LICENSE`).
-- Нативный harness `native/p99491/` — MIT; производная от
+| Проверка | Статус |
+|---|---|
+| Нативный рут на iQOO Neo10 `PD2425_A_17.2.15.3.W10` (через ADB shell) | ✅ `kernelsu` Live, `su -c id` → `uid=0(root) u:r:ksu:s0`, `Enforcing` |
+| `assembleDebug` / `assembleRelease` | ✅ `BUILD SUCCESSFUL` |
+| JVM unit-тесты ядра (JUnit 4) | ✅ 137 / 137 |
+| Compose `@Preview` рендеры | ✅ 41 preview (light/dark, RU/EN) |
+| E2E из APK через Shizuku | ⏳ не проверено на устройстве |
+
+## 🗺️ Roadmap
+
+- [ ] E2E-прогон APK на устройстве через Shizuku.
+- [ ] Персистентная история запусков и `dynamicColor` в `AppSettings`.
+- [ ] Калибровка профиля из локального `boot.img` / OTA (порт `calib/*` из VivoRoot).
+- [ ] Установка/обнаружение менеджера KernelSU, отображение версии и модулей.
+- [ ] Release-подпись своим keystore, CI (сборка + тесты + lint).
+
+## 🙏 Благодарности и лицензии
+
+- **Код приложения и модификации harness** — **MIT** ([LICENSE](LICENSE)).
+- **Нативный harness** `native/p99491/` — MIT, производная от
   [YOUIMARK/cve-2026-99491-vivo-x100s-temproot](https://github.com/YOUIMARK/cve-2026-99491-vivo-x100s-temproot)
-  и [VivoRoot](https://github.com/aoxzh/VivoRoot) (см. `native/p99491/LICENSE` и `NOTICE.md`).
-- `vrhd.ko` (`hd_src.ko`, `native/p99491/hd/`) — **GPL-2.0-only** (`native/p99491/hd/LICENSE`).
-- `ksud` и `ko_src.ko` — **KernelSU**, GPL-2.0; бинарники включены в payload как есть.
-- Shizuku API, AndroidX, Jetpack Compose, Material 3 — Apache-2.0.
-- Установленные Agent Skills перечислены в `docs/skills-installed*.md`; их лицензии (Apache-2.0 /
-  MIT) сохранены в `.opencode/skills/` (локально, не в git).
+  и [VivoRoot](https://github.com/aoxzh/VivoRoot) ([native/p99491/LICENSE](native/p99491/LICENSE)).
+- **`vrhd.ko`** (`hd_src.ko`, `native/p99491/hd/`) — **GPL-2.0-only**.
+- **KernelSU** (`ksud`, `ko_src.ko`) — **GPL-2.0**.
+- **Shizuku API, AndroidX, Jetpack Compose, Material 3** — Apache-2.0.
+- **Agent Skills** (только для разработки) — списки и лицензии в
+  [docs/skills-installed.md](docs/skills-installed.md),
+  [docs/skills-installed-ui.md](docs/skills-installed-ui.md),
+  [docs/skills-installed-core.md](docs/skills-installed-core.md).
 
 Подробности — в [NOTICE.md](NOTICE.md) и [docs/INTEGRATION.md](docs/INTEGRATION.md).
