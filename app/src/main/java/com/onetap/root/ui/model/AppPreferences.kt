@@ -1,0 +1,64 @@
+package com.onetap.root.ui.model
+
+import androidx.compose.runtime.Immutable
+import java.util.Locale
+
+/** User-selectable theme mode. */
+enum class ThemeMode {
+    /** Follow the system dark theme setting. */
+    SYSTEM,
+    LIGHT,
+    DARK,
+}
+
+/** In-app interface language. Independent from the system locale. */
+enum class AppLanguage(val tag: String) {
+    RU("ru"),
+    EN("en"),
+    ;
+
+    companion object {
+        /** Maps a BCP-47 language tag ("ru", "ru-RU", "en") to an [AppLanguage]; unknown → [EN]. */
+        fun fromTag(tag: String?): AppLanguage =
+            entries.firstOrNull { it.tag.equals(tag, ignoreCase = true) } ?: EN
+
+        /** Picks Russian for Russian-speaking system locales, English otherwise. */
+        fun fromLocale(locale: Locale = Locale.getDefault()): AppLanguage =
+            if (locale.language.equals("ru", ignoreCase = true)) RU else EN
+    }
+}
+
+/**
+ * App-level preferences owned by the host (MainActivity / ViewModel) and persisted there.
+ * The UI only renders them and reports requested changes through [OneTapRootActions].
+ */
+@Immutable
+data class AppPreferences(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    /** Material You dynamic color on Android 12+; ignored on older releases. */
+    val dynamicColor: Boolean = true,
+    val language: AppLanguage = AppLanguage.fromLocale(),
+)
+
+/**
+ * All events the UI can send upstream. The host wires these to the core layer / persistence.
+ * Every callback has a no-op default so previews and partial integrations stay simple.
+ */
+@Immutable
+data class OneTapRootActions(
+    /** User confirmed the dialog and the pipeline may start. */
+    val onStartRoot: () -> Unit = {},
+    /** User asked to stop the in-flight run (only offered when [HomeUiState.canCancel]). */
+    val onCancelRoot: () -> Unit = {},
+    /** User dismissed the result card on Home (the status badge keeps the current status). */
+    val onDismissResult: () -> Unit = {},
+    /** User requested a fresh device snapshot. */
+    val onRefreshDevice: () -> Unit = {},
+    /** User cleared the log console. */
+    val onClearLog: () -> Unit = {},
+    /** User cleared the history list. */
+    val onClearHistory: () -> Unit = {},
+    val onThemeModeChange: (ThemeMode) -> Unit = {},
+    val onDynamicColorChange: (Boolean) -> Unit = {},
+    val onLanguageChange: (AppLanguage) -> Unit = {},
+)

@@ -1,0 +1,31 @@
+# Gradle
+.gradle/
+build/
+.kotlin/
+# The Gradle wrapper JAR must be committed.
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local configuration (machine-specific SDK path, signing secrets)
+local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+*.hprof
+
+# OS / editors
+.DS_Store
+Thumbs.db
+*.swp
+
+# Logs and scratch output
+*.log
+
+# Locally installed agent skills (listed in docs/skills-installed*.md)
+.opencode/

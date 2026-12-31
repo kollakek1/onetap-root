@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    OneTap Root — русские строки UI-слоя (com.onetap.root.ui).
+    Зеркало res/values/strings_onetap.xml; ключи и плейсхолдеры должны совпадать.
+-->
+<resources>
+    <!-- App & navigation -->
+    <string name="ot_app_name">OneTap Root</string>
+    <string name="ot_tagline">Временный root в одно касание</string>
+    <string name="ot_nav_home">Главная</string>
+    <string name="ot_nav_history">История</string>
+    <string name="ot_nav_settings">Настройки</string>
+    <string name="ot_nav_about">О проекте</string>
+
+    <!-- Common actions & accessibility -->
+    <string name="ot_action_cancel">Отмена</string>
+    <string name="ot_action_start">Запустить</string>
+    <string name="ot_action_hide">Скрыть</string>
+    <string name="ot_action_stop">Остановить</string>
+    <string name="ot_action_refresh_device">Обновить данные устройства</string>
+    <string name="ot_log_copied">Журнал скопирован в буфер обмена</string>
+    <string name="ot_cd_clear_history">Очистить историю</string>
+    <string name="ot_cd_clear_log">Очистить журнал</string>
+    <string name="ot_cd_copy_log">Скопировать журнал</string>
+    <string name="ot_cd_expand_log">Развернуть журнал</string>
+    <string name="ot_cd_collapse_log">Свернуть журнал</string>
+    <string name="ot_cd_open_link">Открыть ссылку</string>
+
+    <!-- Root status badges -->
+    <string name="ot_status_idle">Ожидание</string>
+    <string name="ot_status_running">Выполняется</string>
+    <string name="ot_status_success">Root активен</string>
+    <string name="ot_status_failure">Ошибка</string>
+    <string name="ot_status_cancelled">Отменено</string>
+
+    <!-- Device card -->
+    <string name="ot_device_title">Устройство</string>
+    <string name="ot_device_loading">Определяем устройство…</string>
+    <string name="ot_device_none">Устройство не определено</string>
+    <string name="ot_device_supported">Поддерживается</string>
+    <string name="ot_device_unsupported">Не поддерживается</string>
+    <string name="ot_device_unknown_state">Не проверено</string>
+    <string name="ot_device_android">Android</string>
+    <string name="ot_device_android_value">%1$s (API %2$d)</string>
+    <string name="ot_device_build">Сборка</string>
+    <string name="ot_device_kernel">Ядро</string>
+    <string name="ot_device_selinux">SELinux</string>
+    <string name="ot_device_selinux_enforcing">Enforcing</string>
+    <string name="ot_device_selinux_permissive">Permissive</string>
+    <string name="ot_device_selinux_unknown">Неизвестно</string>
+    <string name="ot_device_not_supported_note">Это устройство или сборка не входят в список поддерживаемых. One Tap Root может быть недоступен.</string>
+    <string name="ot_device_value_missing">—</string>
+
+    <!-- Safety warning on Home -->
+    <string name="ot_warning_title">Перед запуском</string>
+    <string name="ot_warning_reboot">Root временный и работает только до перезагрузки.</string>
+    <string name="ot_warning_bootloader">Загрузчик не разблокируется.</string>
+    <string name="ot_warning_data">Данные не стираются.</string>
+
+    <!-- Hero button -->
+    <string name="ot_hero_start">One Tap Root</string>
+    <string name="ot_hero_start_support">Временный root до перезагрузки</string>
+    <string name="ot_hero_running">Получаем root…</string>
+    <string name="ot_hero_running_support">Подготовка…</string>
+    <string name="ot_hero_step_of">Шаг %1$d из %2$d · %3$s</string>
+    <string name="ot_hero_success">Root активен</string>
+    <string name="ot_hero_success_support">Действует до перезагрузки</string>
+    <string name="ot_hero_retry">Повторить запуск</string>
+    <string name="ot_hero_retry_support">Прошлый запуск завершился ошибкой — смотрите журнал</string>
+    <string name="ot_hero_cancelled_support">Прошлый запуск был отменён</string>
+    <string name="ot_hero_unavailable_support">Запуск сейчас недоступен</string>
+    <string name="ot_hero_reboot_required_support">Для повтора перезагрузите устройство</string>
+    <string name="ot_hero_device_unsupported_support">Это устройство не поддерживается</string>
+
+    <!-- Confirmation dialog -->
+    <string name="ot_confirm_title">Запустить One Tap Root?</string>
+    <string name="ot_confirm_body">OneTap Root проверит устройство, откалибрует ядро, выполнит цепочку CVE-2026-99491, загрузит KernelSU и проверит root.</string>
+    <string name="ot_confirm_point_reboot">Временный root — до перезагрузки</string>
+    <string name="ot_confirm_point_bootloader">Загрузчик остаётся заблокированным</string>
+    <string name="ot_confirm_point_data">Данные не стираются</string>
+    <string name="ot_confirm_point_keep">Не выключайте экран и не закрывайте приложение</string>
+    <string name="ot_confirm_device">Устройство: %1$s</string>
+
+    <!-- Progress timeline -->
+    <string name="ot_timeline_title">Ход выполнения</string>
+    <string name="ot_timeline_percent">%1$d%%</string>
+    <string name="ot_timeline_summary">Шаг %1$d из %2$d</string>
+    <string name="ot_timeline_done_summary">Все шаги выполнены</string>
+    <string name="ot_timeline_failed_summary">Остановлено на шаге %1$d из %2$d</string>
+    <string name="ot_timeline_idle_summary">Не запускалось</string>
+    <string name="ot_timeline_cancelled_summary">Запуск отменён</string>
+    <string name="ot_stage_device_title">Проверка устройства</string>
+    <string name="ot_stage_calib_title">Калибровка ядра</string>
+    <string name="ot_stage_uaf_title">UAF-цепочка</string>
+    <string name="ot_stage_gate_title">Открытие vendor gate</string>
+    <string name="ot_stage_ksu_title">Загрузка KernelSU</string>
+    <string name="ot_stage_verify_title">Проверка root</string>
+    <string name="ot_stage_device_desc">Модель, сборка, ядро, SELinux</string>
+    <string name="ot_stage_calib_desc">Структуры ядра и смещения символов</string>
+    <string name="ot_stage_uaf_desc">CVE-2026-99491 · Wacom UAF</string>
+    <string name="ot_stage_gate_desc">Vendor gate и SELinux permissive</string>
+    <string name="ot_stage_ksu_desc">LKM-модуль KernelSU</string>
+    <string name="ot_stage_verify_desc">Доступ su и статус KernelSU</string>
+    <string name="ot_step_pending">Ожидает</string>
+    <string name="ot_step_active">Выполняется</string>
+    <string name="ot_step_done">Готово</string>
+    <string name="ot_step_failed">Ошибка</string>
+    <string name="ot_step_skipped">Пропущено</string>
+    <string name="ot_duration_ms">%1$d мс</string>
+    <string name="ot_duration_s">%1$s с</string>
+
+    <!-- Log console -->
+    <string name="ot_log_title">Журнал</string>
+    <string name="ot_log_lines_count">Строк: %1$d</string>
+    <string name="ot_log_empty">Журнал пуст. Запустите One Tap Root, чтобы увидеть подробности.</string>
+    <string name="ot_log_empty_short">Записей пока нет</string>
+
+    <!-- Result card -->
+    <string name="ot_result_success_title">Root получен</string>
+    <string name="ot_result_success_message">KernelSU загружен, доступ su работает. Root действует до следующей перезагрузки.</string>
+    <string name="ot_result_failure_title">Не удалось получить root</string>
+    <string name="ot_result_failure_message">Запуск остановился с ошибкой. Подробности — в журнале.</string>
+    <string name="ot_result_cancelled_title">Запуск отменён</string>
+    <string name="ot_result_cancelled_message">Запуск был прерван. Можно начать снова в любой момент.</string>
+    <string name="ot_result_failed_at">Этап ошибки: %1$s</string>
+    <string name="ot_result_duration">Длительность</string>
+    <string name="ot_result_ksu">KernelSU</string>
+    <string name="ot_result_mode">Режим</string>
+    <string name="ot_result_mode_value">Временный, до перезагрузки</string>
+    <string name="ot_result_step">Этап</string>
+
+    <!-- Settings -->
+    <string name="ot_settings_appearance">Оформление</string>
+    <string name="ot_settings_theme">Тема</string>
+    <string name="ot_settings_theme_system">Системная</string>
+    <string name="ot_settings_theme_system_desc">Как в системе</string>
+    <string name="ot_settings_theme_light">Светлая</string>
+    <string name="ot_settings_theme_light_desc">Всегда светлая</string>
+    <string name="ot_settings_theme_dark">Тёмная</string>
+    <string name="ot_settings_theme_dark_desc">Всегда тёмная</string>
+    <string name="ot_settings_dynamic_color">Динамические цвета</string>
+    <string name="ot_settings_dynamic_on_desc">Цвета берутся из обоев (Material You)</string>
+    <string name="ot_settings_dynamic_off_desc">Резервная палитра deep teal</string>
+    <string name="ot_settings_dynamic_unavailable_desc">Доступно на Android 12 и новее</string>
+    <string name="ot_settings_palette">Текущая палитра</string>
+    <string name="ot_settings_language">Язык</string>
+    <string name="ot_settings_language_desc">Применяется сразу</string>
+    <string name="ot_lang_russian">Русский</string>
+    <string name="ot_lang_english">English</string>
+    <string name="ot_settings_security">Примечания по безопасности</string>
+    <string name="ot_settings_sec_reboot">Root и SELinux permissive действуют только до перезагрузки.</string>
+    <string name="ot_settings_sec_bootloader">Загрузчик остаётся заблокированным, данные не затрагиваются.</string>
+    <string name="ot_settings_sec_trust">Предоставляйте su-доступ только доверенным приложениям.</string>
+
+    <!-- About -->
+    <string name="ot_about_version">Версия %1$s</string>
+    <string name="ot_about_version_unknown">неизвестно</string>
+    <string name="ot_about_tagline">Временный root для vivo / iQOO в одно касание</string>
+    <string name="ot_about_what_title">Как это работает</string>
+    <string name="ot_about_what_body">OneTap Root получает временный root на устройствах vivo и iQOO через CVE-2026-99491: use-after-free в драйвере Wacom переводит SELinux в режим permissive, после чего загружается KernelSU как временный LKM-модуль. Загрузчик остаётся заблокированным, данные не стираются.</string>
+    <string name="ot_chain_uaf_title">Wacom UAF</string>
+    <string name="ot_chain_uaf_desc">CVE-2026-99491 — порча памяти в драйвере Wacom</string>
+    <string name="ot_chain_selinux_title">SELinux permissive</string>
+    <string name="ot_chain_selinux_desc">Политика безопасности ядра переключается в режим permissive</string>
+    <string name="ot_chain_ksu_title">KernelSU LKM</string>
+    <string name="ot_chain_ksu_desc">KernelSU загружается как временный модуль ядра</string>
+    <string name="ot_about_target_title">Целевое устройство</string>
+    <string name="ot_about_target_device">Устройство</string>
+    <string name="ot_about_target_os">Система</string>
+    <string name="ot_about_target_build">Сборка</string>
+    <string name="ot_about_target_kernel">Ядро</string>
+    <string name="ot_about_credits_title">Благодарности</string>
+    <string name="ot_about_credit_vivoroot_desc">Референсная реализация цепочки CVE-2026-99491</string>
+    <string name="ot_about_credit_youimark_desc">Исследования и оригинальные наработки</string>
+    <string name="ot_about_credit_kernelsu_desc">Менеджер root и модуль ядра</string>
+    <string name="ot_about_links_title">Ссылки</string>
+    <string name="ot_about_link_kernelsu_github">KernelSU на GitHub</string>
+    <string name="ot_about_link_kernelsu_site">Сайт KernelSU</string>
+    <string name="ot_about_disclaimer_title">Дисклеймер</string>
+    <string name="ot_about_disclaimer_body">Используйте OneTap Root только на своём устройстве и на свой риск. Авторы не несут ответственности за возможный ущерб или потерю данных.</string>
+
+    <!-- History -->
+    <string name="ot_history_empty_title">Запусков пока нет</string>
+    <string name="ot_history_empty_text">Здесь появятся завершённые запуски One Tap Root.</string>
+    <string name="ot_history_clear">Очистить историю</string>
+    <string name="ot_history_item_failed_stage">Этап: %1$s</string>
+</resources>

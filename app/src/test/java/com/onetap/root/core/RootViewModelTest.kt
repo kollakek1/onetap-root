@@ -1,0 +1,548 @@
+package com.onetap.root.core
+
+import com.onetap.root.core.data.DeviceInfoProvider
+import com.onetap.root.core.data.FakeDeviceInfoProvider
+import com.onetap.root.core.data.InMemorySettingsStore
+import com.onetap.root.core.data.MapPayloadSource
+import com.onetap.root.core.data.SettingsStore
+import com.onetap.root.core.engine.DefaultRootEngine
+import com.onetap.root.core.engine.PayloadContract
+import com.onetap.root.core.engine.RootEngine
+import com.onetap.root.core.engine.RootEngineConfig
+import com.onetap.root.core.engine.RootEvent
+import com.onetap.root.core.engine.RootRunResult
+import com.onetap.root.core.engine.TestExploit
+import com.onetap.root.core.model.AppLanguage
+import com.onetap.root.core.model.AppSettings
+import com.onetap.root.core.model.DeviceInfo
+import com.onetap.root.core.model.LogLevel
+import com.onetap.root.core.model.RootError
+import com.onetap.root.core.model.RootErrorCode
+import com.onetap.root.core.model.RootStage
+import com.onetap.root.core.model.RootStatus
+import com.onetap.root.core.model.RootStepState
+import com.onetap.root.core.model.RootSteps
+import com.onetap.root.core.model.ThemeMode
+import com.onetap.root.core.shell.FakeShellExecutor
+import com.onetap.root.core.shell.ShellResult
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+class RootViewModelTest {
+
+    // ---------------------------------------------------------------- fakes
+
+    /** Engine whose run() suspends until the test emits events and finishes it. */
+    private class ManualEngine : RootEngine {
+        val runs = AtomicInteger(0)
+        val cancels = AtomicInteger(0)
+        val sinks = ArrayList<(RootEvent) -> Unit>()
+        private var continuation: CancellableContinuation<RootRunResult>? = null
+
+        override suspend fun run(onEvent: (RootEvent) -> Unit): RootRunResult {
+            runs.incrementAndGet()
+            sinks.add(onEvent)
+            return suspendCancellableCoroutine { cont ->
+                continuation = cont
+                cont.invokeOnCancellation { cancels.incrementAndGet() }
+            }
+        }
+
+        fun emit(event: RootEvent) {
+            sinks.lastOrNull()?.invoke(event) ?: throw AssertionError("engine not started")
+        }
+
+        /** Emits through the sink of an earlier run (simulates a late event from a stale token). */
+        fun emitOld(runIndex: Int, event: RootEvent) {
+            sinks[runIndex](event)
+        }
+
+        fun finish(result: RootRunResult) {
+            val cont = continuation ?: throw AssertionError("engine not started")
+            continuation = null
+            cont.resume(result)
+        }
+
+        fun fail(t: Throwable) {
+            val cont = continuation ?: throw AssertionError("engine not started")
+            continuation = null
+            cont.resumeWithException(t)
+        }
+    }
+
+    private class GatedProvider(var info: DeviceInfo = FakeDeviceInfoProvider().info) : DeviceInfoProvider {
+        val gate = CompletableDeferred<Unit>()
+        override suspend fun load(): DeviceInfo {
+            gate.await()
+            return info
+        }
+    }
+
+    private fun viewModel(
+        engine: RootEngine,
+        provider: DeviceInfoProvider = FakeDeviceInfoProvider(),
+        store: SettingsStore = InMemorySettingsStore(),
+        clock: () -> Long = { 1_000L },
+    ): RootViewModel = RootViewModel(engine, provider, store, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), clock)
+
+    private fun awaitState(vm: RootViewModel, timeoutMs: Long = 5_000L, predicate: (com.onetap.root.core.model.RootUiState) -> Boolean) {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000
+        while (!predicate(vm.state.value)) {
+            if (System.nanoTime() > deadline) throw AssertionError("timeout waiting for state, last=${vm.state.value}")
+            Thread.sleep(5)
+        }
+    }
+
+    // ---------------------------------------------------------------- initial / device
+
+    @Test
+    fun `initial state is idle with persisted settings and no device`() {
+        val store = InMemorySettingsStore(AppSettings(themeMode = ThemeMode.DARK, language = AppLanguage.RU))
+        val vm = viewModel(ManualEngine(), store = store)
+        val s = vm.state.value
+        assertEquals(RootStatus.IDLE, s.status)
+        assertEquals(RootStage.IDLE, s.stage)
+        assertEquals(6, s.steps.size)
+        assertTrue(s.steps.all { it.state == RootStepState.PENDING })
+        assertEquals(0f, s.progress)
+        assertTrue(s.logs.isEmpty())
+        assertNull(s.device)
+        assertNull(s.error)
+        assertFalse(s.bootConsumed)
+        assertEquals(ThemeMode.DARK, s.settings.themeMode)
+        assertEquals(AppLanguage.RU, s.settings.language)
+        assertTrue(s.canStart)
+    }
+
+    @Test
+    fun `refreshDevice toggles loading and publishes device info`() {
+        val provider = GatedProvider(FakeDeviceInfoProvider().info.copy(model = "V2425A"))
+        val vm = viewModel(ManualEngine(), provider = provider)
+
+        vm.refreshDevice()
+        assertTrue(vm.state.value.deviceLoading)
+        assertNull(vm.state.value.device)
+
+        provider.gate.complete(Unit)
+        assertFalse(vm.state.value.deviceLoading)
+        assertEquals("V2425A", vm.state.value.device?.model)
+        assertEquals(TestExploit.RELEASE, vm.state.value.device?.kernelRelease)
+    }
+
+    // ---------------------------------------------------------------- run lifecycle
+
+    @Test
+    fun `startRoot folds stage progress log slide and bootConsumed events`() {
+        val engine = ManualEngine()
+        val vm = viewModel(engine)
+        vm.startRoot()
+
+        var s = vm.state.value
+        assertEquals(RootStatus.RUNNING, s.status)
+        assertEquals(RootStage.IDLE, s.stage)
+        assertFalse(s.canStart)
+        assertTrue(s.logs.single().text.contains("Starting one-tap root"))
+        assertEquals(1, engine.runs.get())
+
+        engine.emit(RootEvent.Stage(RootStage.DEVICE_CHECK, "checking"))
+        s = vm.state.value
+        assertEquals(RootStage.DEVICE_CHECK, s.stage)
+        assertEquals(RootStepState.RUNNING, s.steps[0].state)
+        assertEquals("checking", s.steps[0].detail)
+        assertEquals(0.04f, s.progress)
+
+        engine.emit(RootEvent.Stage(RootStage.CALIBRATION))
+        s = vm.state.value
+        assertEquals(RootStepState.DONE, s.steps[0].state)
+        assertEquals(RootStepState.RUNNING, s.steps[1].state)
+        assertEquals(0.08f, s.progress)
+
+        engine.emit(RootEvent.Log(LogLevel.INFO, "line one"))
+        engine.emit(RootEvent.Log(LogLevel.ERROR, "line two\ncontinued"))
+        s = vm.state.value
+        assertEquals(listOf("line one", "line two", "continued"), s.logs.takeLast(3).map { it.text })
+        assertEquals(LogLevel.ERROR, s.logs.last().level)
+
+        engine.emit(RootEvent.Slide("0x23bb000000"))
+        engine.emit(RootEvent.Progress(0.5f))
+        engine.emit(RootEvent.Progress(0.3f)) // must not go backwards
+        engine.emit(RootEvent.BootConsumed)
+        engine.emit(RootEvent.Stage(RootStage.UAF_CHAIN))
+        s = vm.state.value
+        assertEquals("0x23bb000000", s.slide)
+        assertEquals(0.5f, s.progress)
+        assertTrue(s.bootConsumed)
+        assertEquals(RootStepState.RUNNING, s.steps[2].state)
+        assertEquals(RootStepState.DONE, s.steps[1].state)
+    }
+
+    @Test
+    fun `success result finalizes state marks all steps done and refreshes device`() {
+        val engine = ManualEngine()
+        val provider = FakeDeviceInfoProvider()
+        val vm = viewModel(engine, provider)
+        vm.startRoot()
+        engine.emit(RootEvent.Stage(RootStage.VERIFY, "verifying"))
+        engine.emit(RootEvent.Log(LogLevel.SUCCESS, "STAGE_OK"))
+        provider.info = provider.info.copy(rootActive = true)
+
+        engine.finish(RootRunResult.Success("uid=0(root) gid=0(root) groups=0(root)", "0x23bb000000", true))
+
+        val s = vm.state.value
+        assertEquals(RootStatus.SUCCESS, s.status)
+        assertEquals(RootStage.DONE, s.stage)
+        assertEquals(1f, s.progress)
+        assertTrue(s.steps.all { it.state == RootStepState.DONE })
+        assertNull(s.error)
+        assertTrue(s.bootConsumed)
+        assertEquals("0x23bb000000", s.slide)
+        assertTrue(s.isRootActive)
+        assertFalse(s.canStart)
+        assertTrue(s.logs.last().text.contains("Root active (temporary until reboot)"))
+        assertTrue(s.logs.last().text.contains("uid=0(root)"))
+    }
+
+    @Test
+    fun `failure result maps error to the failed pipeline step and keeps retry available`() {
+        val engine = ManualEngine()
+        val vm = viewModel(engine)
+        vm.startRoot()
+        engine.emit(RootEvent.Stage(RootStage.CALIBRATION, "staging"))
+        engine.emit(RootEvent.Progress(0.16f))
+        engine.emit(RootEvent.Stage(RootStage.FAILED, "probe failed"))
+
+        engine.finish(
+            RootRunResult.Failure(
+                RootError(RootErrorCode.PROBE_FAILED, "probe failed", RootStage.CALIBRATION, retryable = true),
+                bootConsumed = false,
+            ),
+        )
+
+        val s = vm.state.value
+        assertEquals(RootStatus.ERROR, s.status)
+        assertEquals(RootStage.FAILED, s.stage)
+        assertEquals(RootErrorCode.PROBE_FAILED, s.error?.code)
+        assertEquals(RootStage.CALIBRATION, s.failedStage)
+        assertEquals(RootStepState.DONE, s.steps[0].state)
+        assertEquals(RootStepState.FAILED, s.steps[1].state)
+        assertEquals(RootStepState.PENDING, s.steps[2].state)
+        assertEquals(0.16f, s.progress)
+        assertFalse(s.bootConsumed)
+        assertTrue(s.canStart) // retry in the same boot is allowed (kernel untouched)
+    }
+
+    @Test
+    fun `failure after boot consumption disables retry and marks later steps pending`() {
+        val engine = ManualEngine()
+        val vm = viewModel(engine)
+        vm.startRoot()
+        engine.emit(RootEvent.BootConsumed)
+        engine.emit(RootEvent.Stage(RootStage.UAF_CHAIN))
+        engine.emit(RootEvent.Progress(0.68f))
+        engine.emit(RootEvent.Stage(RootStage.VENDOR_GATE))
+        engine.emit(RootEvent.Stage(RootStage.FAILED, "gate closed"))
+        engine.finish(
+            RootRunResult.Failure(
+                RootError(RootErrorCode.GATE_FAILED, "gate closed", RootStage.VENDOR_GATE, retryable = false),
+                bootConsumed = true,
+            ),
+        )
+
+        val s = vm.state.value
+        assertEquals(RootStatus.ERROR, s.status)
+        assertEquals(RootErrorCode.GATE_FAILED, s.error?.code)
+        assertEquals(RootStage.VENDOR_GATE, s.failedStage)
+        assertEquals(
+            listOf(
+                RootStepState.DONE, // DEVICE_CHECK
+                RootStepState.DONE, // CALIBRATION
+                RootStepState.DONE, // UAF_CHAIN
+                RootStepState.FAILED, // VENDOR_GATE
+                RootStepState.PENDING, // LOAD_KERNELSU
+                RootStepState.PENDING, // VERIFY
+            ),
+            s.steps.map { it.state },
+        )
+        assertTrue(s.bootConsumed)
+        assertFalse(s.canStart)
+        assertTrue(s.progress >= 0.70f)
+    }
+
+    @Test
+    fun `failure before any pipeline step keeps steps pending`() {
+        val engine = ManualEngine()
+        val vm = viewModel(engine)
+        vm.startRoot()
+        engine.emit(RootEvent.Stage(RootStage.FAILED, "no shizuku"))
+        engine.finish(
+            RootRunResult.Failure(
+                RootError(RootErrorCode.SHIZUKU_UNAVAILABLE, "no shizuku", RootStage.IDLE, retryable = true),
+                bootConsumed = false,
+            ),
+        )
+        val s = vm.state.value
+        assertEquals(RootStatus.ERROR, s.status)
+        assertEquals(RootStage.FAILED, s.stage)
+        assertNull(s.failedStage)
+        assertTrue(s.steps.all { it.state == RootStepState.PENDING })
+        assertEquals(0f, s.progress)
+        assertTrue(s.canStart)
+    }
+
+    @Test
+    fun `unexpected engine exception becomes UNKNOWN error`() {
+        val engine = ManualEngine()
+        val vm = viewModel(engine)
+        vm.startRoot()
+        engine.fail(RuntimeException("boom"))
+        val s = vm.state.value
+        assertEquals(RootStatus.ERROR, s.status)
+        assertEquals(RootErrorCode.UNKNOWN, s.error?.code)
+        assertTrue(s.error?.message.orEmpty().contains("boom"))
+        assertTrue(s.canStart)
+    }
+
+    @Test
+    fun `second startRoot while running is ignored`() {
+        val engine = ManualEngine()
+        val vm = viewModel(engine)
+        vm.startRoot()
+        vm.startRoot()
+        assertEquals(1, engine.runs.get())
+    }
+
+    @Test
+    fun `startRoot is a no-op when root is already active`() {
+        val engine = ManualEngine()
+        val provider = FakeDeviceInfoProvider().apply { info = info.copy(rootActive = true) }
+        val vm = viewModel(engine, provider)
+        vm.refreshDevice()
+        vm.startRoot()
+        assertEquals(0, engine.runs.get())
+        assertEquals(RootStatus.IDLE, vm.state.value.status)
+        assertTrue(vm.state.value.logs.last().text.contains("already active"))
+    }
+
+    // ---------------------------------------------------------------- cancel / reset
+
+    @Test
+    fun `cancel before boot consumption returns to IDLE and allows a new run`() {
+        val engine = ManualEngine()
+        val vm = viewModel(engine)
+        vm.startRoot()
+        engine.emit(RootEvent.Stage(RootStage.CALIBRATION))
+
+        vm.cancel()
+
+        var s = vm.state.value
+        assertEquals(1, engine.cancels.get())
+        assertEquals(RootStatus.IDLE, s.status)
+        assertEquals(RootStage.IDLE, s.stage)
+        assertTrue(s.steps.all { it.state == RootStepState.PENDING })
+        assertEquals(0f, s.progress)
+        assertNull(s.error)
+        assertFalse(s.bootConsumed)
+        assertTrue(s.canStart)
+        assertTrue(s.logs.last().text.contains("safe to retry"))
+        assertEquals(LogLevel.WARN, s.logs.last().level)
+
+        // A new run is accepted and starts from a clean log.
+        vm.startRoot()
+        s = vm.state.value
+        assertEquals(RootStatus.RUNNING, s.status)
+        assertEquals(2, engine.runs.get())
+        assertTrue(s.logs.single().text.contains("Starting one-tap root"))
+    }
+
+    @Test
+    fun `cancel after boot consumption keeps bootConsumed and blocks restart`() {
+        val engine = ManualEngine()
+        val vm = viewModel(engine)
+        vm.startRoot()
+        engine.emit(RootEvent.BootConsumed)
+        engine.emit(RootEvent.Stage(RootStage.UAF_CHAIN))
+        engine.emit(RootEvent.Progress(0.42f))
+
+        vm.cancel()
+
+        var s = vm.state.value
+        assertEquals(RootStatus.IDLE, s.status)
+        assertEquals(RootStage.IDLE, s.stage)
+        assertTrue(s.bootConsumed)
+        assertFalse(s.canStart)
+        assertTrue(s.logs.last().text.contains("do NOT retry"))
+        assertTrue(s.logs.last().text.contains("reboot"))
+
+        vm.startRoot()
+        s = vm.state.value
+        assertEquals(1, engine.runs.get())
+        assertEquals(RootStatus.IDLE, s.status)
+        assertTrue(s.logs.last().text.contains("reboot before retrying"))
+
+        // cancel() without a running job is a no-op.
+        val logsBefore = vm.state.value.logs.size
+        vm.cancel()
+        assertEquals(logsBefore, vm.state.value.logs.size)
+    }
+
+    @Test
+    fun `reset clears run state logs and bootConsumed but keeps device and settings`() {
+        val engine = ManualEngine()
+        val provider = FakeDeviceInfoProvider()
+        val store = InMemorySettingsStore()
+        val vm = viewModel(engine, provider, store)
+        vm.refreshDevice()
+        vm.setThemeMode(ThemeMode.LIGHT)
+        vm.startRoot()
+        engine.emit(RootEvent.Stage(RootStage.CALIBRATION))
+        engine.emit(RootEvent.Slide("0x23bb000000"))
+        engine.emit(RootEvent.BootConsumed)
+        engine.emit(RootEvent.Log(LogLevel.INFO, "something"))
+
+        vm.reset()
+
+        val s = vm.state.value
+        assertEquals(1, engine.cancels.get())
+        assertEquals(RootStatus.IDLE, s.status)
+        assertEquals(RootStage.IDLE, s.stage)
+        assertTrue(s.steps.all { it.state == RootStepState.PENDING })
+        assertEquals(0f, s.progress)
+        assertTrue(s.logs.isEmpty())
+        assertNull(s.slide)
+        assertNull(s.error)
+        assertFalse(s.bootConsumed)
+        assertNotNull(s.device)
+        assertEquals(ThemeMode.LIGHT, s.settings.themeMode)
+        assertTrue(s.canStart)
+    }
+
+    @Test
+    fun `late events from a cancelled run are ignored`() {
+        val engine = ManualEngine()
+        val vm = viewModel(engine)
+        vm.startRoot() // run index 0
+        vm.cancel()
+        vm.startRoot() // run index 1
+        engine.emitOld(0, RootEvent.Log(LogLevel.INFO, "stale event from cancelled run"))
+        engine.emitOld(0, RootEvent.BootConsumed)
+        engine.emitOld(0, RootEvent.Stage(RootStage.FAILED, "stale failure"))
+
+        var s = vm.state.value
+        assertEquals(RootStatus.RUNNING, s.status)
+        assertEquals(RootStage.IDLE, s.stage)
+        assertFalse(s.bootConsumed)
+        assertEquals(listOf("Starting one-tap root…"), s.logs.map { it.text })
+
+        engine.emit(RootEvent.Log(LogLevel.INFO, "fresh"))
+        engine.emit(RootEvent.BootConsumed)
+        s = vm.state.value
+        assertEquals("fresh", s.logs.last().text)
+        assertTrue(s.bootConsumed)
+    }
+
+    // ---------------------------------------------------------------- settings
+
+    @Test
+    fun `theme and language changes update state and persist`() {
+        val store = InMemorySettingsStore()
+        val vm = viewModel(ManualEngine(), store = store)
+        vm.setThemeMode(ThemeMode.DARK)
+        vm.setLanguage(AppLanguage.ZH)
+        assertEquals(ThemeMode.DARK, vm.state.value.settings.themeMode)
+        assertEquals(AppLanguage.ZH, vm.state.value.settings.language)
+        assertEquals(AppSettings(ThemeMode.DARK, AppLanguage.ZH), store.load())
+
+        vm.setThemeMode(ThemeMode.DARK) // idempotent
+        assertEquals(ThemeMode.DARK, store.load().themeMode)
+    }
+
+    @Test
+    fun `dismissResult and clearLogs are reset by a new run`() {
+        val engine = ManualEngine()
+        val vm = viewModel(engine)
+        vm.startRoot()
+        engine.emit(RootEvent.Log(LogLevel.INFO, "line"))
+        engine.finish(
+            RootRunResult.Failure(
+                RootError(RootErrorCode.SLIDE_LEAK_FAILED, "leak failed", RootStage.CALIBRATION, retryable = true),
+                bootConsumed = false,
+            ),
+        )
+        assertFalse(vm.state.value.resultDismissed)
+        vm.dismissResult()
+        assertTrue(vm.state.value.resultDismissed)
+        vm.clearLogs()
+        assertTrue(vm.state.value.logs.isEmpty())
+        // Dismiss/clear do not change the run status itself.
+        assertEquals(RootStatus.ERROR, vm.state.value.status)
+
+        vm.startRoot()
+        assertFalse(vm.state.value.resultDismissed)
+        assertEquals(listOf("Starting one-tap root…"), vm.state.value.logs.map { it.text })
+    }
+
+    // ---------------------------------------------------------------- integration
+
+    @Test
+    fun `viewModel with DefaultRootEngine and FakeShellExecutor reaches SUCCESS`() {
+        val shell = FakeShellExecutor()
+        val provider = FakeDeviceInfoProvider()
+        shell.onCommandContaining(" probe --profile") { ShellResult.ok(TestExploit.probeOk()) }
+        shell.onCommandContaining(" leak --profile") { ShellResult.ok(TestExploit.LEAK_OK) }
+        shell.onCommandContaining("setsid sh -c") {
+            shell.putFile("${TestExploit.WORK_DIR}/chain.log", TestExploit.CHAIN_LOG_OK)
+            shell.putFile("${TestExploit.WORK_DIR}/chain.done", "0\n")
+            shell.modulesContent = TestExploit.MODULES_LIVE
+            shell.rootActive = true
+            provider.info = provider.info.copy(rootActive = true)
+            ShellResult.ok("${PayloadContract.LAUNCH_MARKER}\n")
+        }
+        val engine = DefaultRootEngine(
+            shell = shell,
+            payload = MapPayloadSource(TestExploit.preboundPayload()),
+            deviceInfoProvider = provider,
+            config = RootEngineConfig(
+                workRoot = TestExploit.ROOT_DIR,
+                pollIntervalMs = 10L,
+                verifyIntervalMs = 5L,
+                verifyAttempts = 3,
+                leakRetryDelayMs = 5L,
+            ),
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val vm = RootViewModel(engine, provider, InMemorySettingsStore(), scope) { System.currentTimeMillis() }
+
+        vm.refreshDevice()
+        awaitState(vm) { it.device != null && !it.deviceLoading }
+        vm.startRoot()
+        awaitState(vm) { it.status == RootStatus.SUCCESS && !it.deviceLoading && it.device?.rootActive == true }
+
+        val s = vm.state.value
+        assertEquals("logs: ${s.logs.map { it.text }}", RootStatus.SUCCESS, s.status)
+        assertEquals(RootStage.DONE, s.stage)
+        assertEquals(1f, s.progress)
+        assertTrue(s.steps.all { it.state == RootStepState.DONE })
+        assertEquals("0x23bb000000", s.slide)
+        assertTrue(s.bootConsumed)
+        assertTrue(s.isRootActive)
+        assertTrue(s.logs.any { it.text == "STAGE_OK" })
+        assertNull(s.error)
+        scope.cancel()
+    }
+}

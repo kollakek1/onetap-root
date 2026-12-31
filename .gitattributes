@@ -1,0 +1,13 @@
+# Normalize line endings; keep Android shell scripts and payload binaries intact.
+* text=auto eol=lf
+*.bat text eol=crlf
+gradlew text eol=lf
+
+app/src/main/assets/payload/wacom99491 binary
+app/src/main/assets/payload/ksud binary
+app/src/main/assets/payload/ko_src.ko binary
+app/src/main/assets/payload/hd_src.ko binary
+app/src/main/assets/payload/ksyms.txt binary
+app/src/main/assets/payload/stage.sh text eol=lf
+app/src/main/assets/payload/target.conf text eol=lf
+app/src/main/assets/payload/ko.properties text eol=lf

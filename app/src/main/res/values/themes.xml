@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        XML launch theme only: Compose (com.onetap.root.ui) owns the real Material 3 / Material You
+        theming. Bars are transparent so the first Compose frame draws edge-to-edge; dynamic bar
+        icon contrast is handled by Activity.enableEdgeToEdge().
+    -->
+    <style name="Theme.OneTapRoot" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/launch_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
