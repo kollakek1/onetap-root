@@ -185,14 +185,18 @@ object UiBridge {
     // ---------------------------------------------------------------- internals
 
     private fun mapDevice(device: CoreDeviceInfo, target: TargetSpec): UiDeviceInfo = UiDeviceInfo(
-        model = device.model.ifBlank { device.marketName }.ifBlank { device.device }.ifBlank { "Unknown" },
+        model = device.marketName.ifBlank { device.model }.ifBlank { device.device }.ifBlank { "Unknown" },
         manufacturer = device.manufacturer.takeIf { it.isNotBlank() },
         deviceCode = device.device.takeIf { it.isNotBlank() },
         androidRelease = device.androidRelease.takeIf { it.isNotBlank() },
         sdkInt = device.sdk.takeIf { it > 0 },
         buildDisplay = device.buildDisplay.takeIf { it.isNotBlank() },
         kernelVersion = device.kernelRelease.takeIf { it.isNotBlank() },
-        selinux = if (device.selinuxEnforcing) SelinuxStatus.ENFORCING else SelinuxStatus.PERMISSIVE,
+        selinux = when {
+            !device.selinuxKnown -> SelinuxStatus.UNKNOWN
+            device.selinuxEnforcing -> SelinuxStatus.ENFORCING
+            else -> SelinuxStatus.PERMISSIVE
+        },
         supported = target.matchesManufacturer(device) && target.matchesModel(device) && target.matchesKernel(device),
     )
 

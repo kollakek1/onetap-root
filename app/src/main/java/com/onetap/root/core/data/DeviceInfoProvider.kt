@@ -21,40 +21,53 @@ interface DeviceInfoProvider {
  */
 class ShellDeviceInfoProvider(
     private val shell: ShellExecutor,
+    /** Facts readable in the app sandbox without Shizuku; overlaid by shell values when present. */
+    private val local: LocalDeviceSnapshot? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : DeviceInfoProvider {
 
     override suspend fun load(): DeviceInfo = withContext(ioDispatcher) {
+        val base = local
         val props = safe(emptyMap()) { shell.readDeviceProps() }
-        val kernel = safe("") {
+        val kernelShell = safe("") {
             val r = shell.exec("uname -r", SHORT_TIMEOUT_MS)
             if (r.isSuccess) r.output else ""
         }.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+        val kernel = pick(kernelShell, base?.kernelRelease.orEmpty())
         val enforce = safe("") {
             val r = shell.exec("getenforce", SHORT_TIMEOUT_MS)
             if (r.isSuccess) r.output else ""
         }.trim()
-        val selinux = when {
+        val selinuxShell: Boolean? = when {
             enforce.equals("Enforcing", ignoreCase = true) -> true
             enforce.equals("Permissive", ignoreCase = true) || enforce.equals("Disabled", ignoreCase = true) -> false
-            else -> safe("") { shell.readFile("/sys/fs/selinux/enforce", 8) }.trim() == "1"
+            else -> when (safe("") { shell.readFile("/sys/fs/selinux/enforce", 8) }.trim()) {
+                "1" -> true
+                "0" -> false
+                else -> null
+            }
         }
+        val selinux = selinuxShell ?: base?.selinuxEnforcing
         val root = safe(false) { shell.isRootActive() }
 
         DeviceInfo(
-            manufacturer = props["ro.product.manufacturer"].orEmpty(),
-            model = props["ro.product.model"].orEmpty(),
-            device = props["ro.product.device"].orEmpty(),
-            androidRelease = props["ro.build.version.release"].orEmpty(),
-            sdk = props["ro.build.version.sdk"]?.toIntOrNull() ?: 0,
+            manufacturer = pick(props["ro.product.manufacturer"].orEmpty(), base?.manufacturer.orEmpty()),
+            model = pick(props["ro.product.model"].orEmpty(), base?.model.orEmpty()),
+            device = pick(props["ro.product.device"].orEmpty(), base?.device.orEmpty()),
+            androidRelease = pick(props["ro.build.version.release"].orEmpty(), base?.androidRelease.orEmpty()),
+            sdk = props["ro.build.version.sdk"]?.toIntOrNull() ?: base?.sdk ?: 0,
             kernelRelease = kernel,
-            buildFingerprint = props["ro.build.fingerprint"].orEmpty(),
-            selinuxEnforcing = selinux,
+            buildFingerprint = pick(props["ro.build.fingerprint"].orEmpty(), base?.buildFingerprint.orEmpty()),
+            selinuxEnforcing = selinux ?: false,
             rootActive = root,
-            marketName = props["ro.vivo.market.name"].orEmpty(),
-            buildDisplay = props["ro.build.display.id"].orEmpty(),
+            marketName = pick(props["ro.vivo.market.name"].orEmpty(), base?.marketName.orEmpty()),
+            buildDisplay = pick(props["ro.build.display.id"].orEmpty(), base?.buildDisplay.orEmpty()),
+            selinuxKnown = selinux != null,
         )
     }
+
+    private fun pick(primary: String, fallback: String): String =
+        primary.trim().ifEmpty { fallback.trim() }
 
     private suspend fun <T> safe(fallback: T, block: suspend () -> T): T =
         try {

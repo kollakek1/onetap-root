@@ -31,6 +31,8 @@ data class DeviceInfo(
     val rootActive: Boolean = false,
     val marketName: String = "",
     val buildDisplay: String = "",
+    /** False when SELinux state could not be read yet (neither locally nor through Shizuku). */
+    val selinuxKnown: Boolean = true,
 ) {
     /** True when at least the kernel release or the model could be read. */
     val isLoaded: Boolean

@@ -69,7 +69,7 @@ class UiBridgeTest {
 
         val ready = UiBridge.toHomeUiState(RootUiState(device = supportedDevice()))
         val device = ready.device!!
-        assertEquals("V2425A", device.model)
+        assertEquals("iQOO Neo10", device.model)
         assertEquals("vivo", device.manufacturer)
         assertEquals("PD2425", device.deviceCode)
         assertEquals("17", device.androidRelease)

@@ -44,7 +44,7 @@
   живой лог-консолью.
 - **Material 3 / Material You** — dynamic color на Android 12+, фирменная fallback-палитра
   (deep teal), светлая/тёмная/системная тема, edge-to-edge, RU/EN локализация.
-- **Карточка устройства** — модель, Android, build, ядро, SELinux и статус поддержки.
+- **Карточка устройства** — модель, Android, build, ядро, SELinux и статус поддержки. Базовые данные читаются локально (Build + Os.uname()), поэтому карточка заполнена даже до выдачи разрешения Shizuku.
 - **Пайплайн под капотом** — проверка устройства → KASLR slide → привязка `ko_bound.ko` /
   `hd_bound.ko` под текущий slide → UAF-цепочка → SELinux permissive window → снятие
   `hooks_defend` gate → загрузка KernelSU LKM → `su -c id` → возврат `Enforcing`.
@@ -183,7 +183,7 @@ OneTapRoot/
 │  └─ ui/                       # Material 3 тема, компоненты, экраны, строки RU/EN
 ├─ app/src/main/assets/payload/ # wacom99491, target.conf, ksyms.txt, ksud, stage.sh,
 │                               # ko_src.ko, hd_src.ko, ko.properties
-├─ app/src/test/                # 137 JVM unit-тестов ядра
+├─ app/src/test/                # 139 JVM unit-тестов ядра
 ├─ native/p99491/               # исходники нативного harness (C, hd/vrhd.c)
 ├─ docs/                        # ROOT-PIPELINE.md, INTEGRATION.md, design-m3.md,
 │                               # screenshots/, skills-*.md
@@ -209,7 +209,7 @@ OneTapRoot/
 |---|---|
 | Нативный рут на iQOO Neo10 `PD2425_A_17.2.15.3.W10` (через ADB shell) | ✅ `kernelsu` Live, `su -c id` → `uid=0(root) u:r:ksu:s0`, `Enforcing` |
 | `assembleDebug` / `assembleRelease` | ✅ `BUILD SUCCESSFUL` |
-| JVM unit-тесты ядра (JUnit 4) | ✅ 137 / 137 |
+| JVM unit-тесты ядра (JUnit 4) | ✅ 139 / 139 |
 | Compose `@Preview` рендеры | ✅ 41 preview (light/dark, RU/EN) |
 | E2E из APK через Shizuku | ⏳ не проверено на устройстве |
 

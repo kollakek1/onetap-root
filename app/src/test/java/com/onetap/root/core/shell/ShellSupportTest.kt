@@ -1,5 +1,6 @@
 package com.onetap.root.core.shell
 
+import com.onetap.root.core.data.LocalDeviceSnapshot
 import com.onetap.root.core.data.ShellDeviceInfoProvider
 import com.onetap.root.core.engine.RootResultParser
 import com.onetap.root.core.model.TargetSpec
@@ -151,5 +152,63 @@ class ShellSupportTest {
         assertFalse(info.isLoaded)
         assertEquals("", info.model) // no props are readable while the transport is down
         assertEquals("", info.buildFingerprint)
+        assertFalse(info.selinuxKnown)
+    }
+
+    @Test
+    fun `device info provider falls back to local snapshot when shell is unavailable`() = runBlocking {
+        val shell = FakeShellExecutor(available = false)
+        val local = LocalDeviceSnapshot(
+            manufacturer = "vivo",
+            model = "V2425A",
+            device = "PD2425",
+            androidRelease = "17",
+            sdk = 37,
+            kernelRelease = TargetSpec.KERNEL_PD2425_17_2_15_3,
+            buildFingerprint = "vivo/PD2425/PD2425:17/TP1A.261005.001/17.2.15.3:user/release-keys",
+            buildDisplay = "PD2425_A_17.2.15.3.W10",
+            marketName = "iQOO Neo10",
+            selinuxEnforcing = true,
+        )
+        val info = ShellDeviceInfoProvider(shell, local).load()
+        assertEquals("vivo", info.manufacturer)
+        assertEquals("V2425A", info.model)
+        assertEquals("PD2425", info.device)
+        assertEquals("iQOO Neo10", info.marketName)
+        assertEquals("17", info.androidRelease)
+        assertEquals(37, info.sdk)
+        assertEquals("PD2425_A_17.2.15.3.W10", info.buildDisplay)
+        assertEquals(TargetSpec.KERNEL_PD2425_17_2_15_3, info.kernelRelease)
+        assertTrue(info.selinuxEnforcing)
+        assertTrue(info.selinuxKnown)
+        assertFalse(info.rootActive)
+        assertTrue(info.isLoaded)
+        assertTrue(TargetSpec.IQOO_NEO_10_PD2425.matchesModel(info))
+        assertTrue(TargetSpec.IQOO_NEO_10_PD2425.matchesKernel(info))
+    }
+
+    @Test
+    fun `device info provider overlays shell values on local snapshot and keeps local selinux if shell unknown`() = runBlocking {
+        val shell = FakeShellExecutor()
+        shell.onCommand({ it.trim() == "getenforce" }, { ShellResult(1, "") })
+        shell.removeFile("/sys/fs/selinux/enforce")
+        val local = LocalDeviceSnapshot(
+            manufacturer = "local-mfg",
+            model = "LOCAL-MODEL",
+            device = "LOCAL",
+            kernelRelease = "local-kernel",
+            marketName = "Local Market",
+            selinuxEnforcing = false,
+        )
+        val info = ShellDeviceInfoProvider(shell, local).load()
+        // Shell values win where present.
+        assertEquals("vivo", info.manufacturer)
+        assertEquals("V2425A", info.model)
+        assertEquals("PD2425", info.device)
+        assertEquals("iQOO Neo10", info.marketName)
+        assertEquals(TargetSpec.KERNEL_PD2425_17_2_15_3, info.kernelRelease)
+        // SELinux shell probe returned nothing: local fallback (Permissive) is used instead of "unknown".
+        assertFalse(info.selinuxEnforcing)
+        assertTrue(info.selinuxKnown)
     }
 }

@@ -1,6 +1,7 @@
 package com.onetap.root.core
 
 import android.content.Context
+import com.onetap.root.core.data.AndroidLocalDevice
 import com.onetap.root.core.data.AssetPayloadSource
 import com.onetap.root.core.data.SettingsStore
 import com.onetap.root.core.data.SharedPreferencesSettingsStore
@@ -8,6 +9,7 @@ import com.onetap.root.core.data.ShellDeviceInfoProvider
 import com.onetap.root.core.engine.DefaultRootEngine
 import com.onetap.root.core.engine.PayloadContract
 import com.onetap.root.core.engine.RootEngineConfig
+import com.onetap.root.core.shell.ShizukuPermission
 import com.onetap.root.core.shell.ShizukuShellExecutor
 
 /**
@@ -28,11 +30,15 @@ import com.onetap.root.core.shell.ShizukuShellExecutor
 object RootCore {
     /**
      * Shows the Shizuku runtime-permission dialog (request code
-     * [ShizukuShellExecutor.REQUEST_CODE]). Call from the Activity/UI when the user enables
-     * the feature; [ShizukuShellExecutor.isAvailable] stays false until permission is granted.
+     * [ShizukuShellExecutor.REQUEST_CODE]). Call from the main thread. If Shizuku's binder has
+     * not arrived yet (startup race), waits for the sticky binder-received callback and asks
+     * then. [onGranted] fires once permission is available.
      */
-    fun requestShizukuPermission(requestCode: Int = ShizukuShellExecutor.REQUEST_CODE) {
-        ShizukuShellExecutor().requestPermission(requestCode)
+    fun requestShizukuPermission(
+        requestCode: Int = ShizukuShellExecutor.REQUEST_CODE,
+        onGranted: () -> Unit = {},
+    ) {
+        ShizukuPermission.request(requestCode, onGranted)
     }
 
     fun createViewModel(
@@ -51,7 +57,8 @@ object RootCore {
         )
         return RootViewModel(
             engine = engine,
-            deviceInfoProvider = ShellDeviceInfoProvider(shell),
+            // Local Build/Os snapshot keeps the device card populated before Shizuku is granted.
+            deviceInfoProvider = ShellDeviceInfoProvider(shell, AndroidLocalDevice.snapshot()),
             settingsStore = settingsStore,
         )
     }

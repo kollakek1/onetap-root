@@ -9,6 +9,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.onetap.root.core.RootCore
@@ -37,10 +39,16 @@ class MainActivity : ComponentActivity() {
             // Dynamic color is a host preference for now; persists across configuration changes.
             var dynamicColor by rememberSaveable { mutableStateOf(true) }
 
-            LaunchedEffect(Unit) {
+            // Refresh on every resume: initial load, returning from the Shizuku permission
+            // dialog, or coming back from Shizuku/KernelSU managers.
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshDevice()
-                // Shows the Shizuku permission prompt if Shizuku is running; no-op otherwise.
-                RootCore.requestShizukuPermission()
+            }
+
+            LaunchedEffect(Unit) {
+                // Waits for Shizuku's binder if needed, then shows the permission prompt once.
+                // onGranted re-reads the device snapshot through the shell.
+                RootCore.requestShizukuPermission(onGranted = { viewModel.refreshDevice() })
             }
 
             OneTapRootApp(
