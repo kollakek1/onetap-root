@@ -16,6 +16,8 @@ import com.onetap.root.core.model.RootStage
 import com.onetap.root.core.model.RootStatus
 import com.onetap.root.core.model.RootSteps
 import com.onetap.root.core.model.RootUiState
+import com.onetap.root.core.model.ShizukuStage
+import com.onetap.root.core.model.ShizukuState
 import com.onetap.root.core.model.TargetSpec
 import com.onetap.root.core.model.ThemeMode
 import com.onetap.root.ui.model.AppLanguage as UiLanguage
@@ -24,6 +26,7 @@ import com.onetap.root.ui.model.RootOutcome as UiRootOutcome
 import com.onetap.root.ui.model.RootRunStatus
 import com.onetap.root.ui.model.RootStage as UiStage
 import com.onetap.root.ui.model.SelinuxStatus
+import com.onetap.root.ui.model.ShizukuStatus as UiShizukuStatus
 import com.onetap.root.ui.model.StartBlockedReason
 import com.onetap.root.ui.model.StepStatus
 import com.onetap.root.ui.model.ThemeMode as UiThemeMode
@@ -287,5 +290,46 @@ class UiBridgeTest {
         actions.onClearHistory()
         assertTrue(historyCleared)
         actions.onCancelRoot() // no-op when idle, must not throw
+    }
+
+    @Test
+    fun `shizuku readiness maps to setup state and blocks start when not ready`() {
+        val notRunning = RootUiState(
+            device = supportedDevice(),
+            shizuku = ShizukuState(
+                stage = ShizukuStage.NOT_RUNNING,
+                installed = true,
+                binderAlive = false,
+                permissionGranted = false,
+            ),
+        )
+        val blocked = UiBridge.toHomeUiState(notRunning)
+        assertEquals(UiShizukuStatus.NOT_RUNNING, blocked.shizuku.status)
+        assertFalse(blocked.shizuku.isReady)
+        assertTrue(blocked.shizuku.needsSetup)
+        assertFalse(blocked.canStartRoot)
+        assertEquals(StartBlockedReason.SHIZUKU_REQUIRED, blocked.startBlockedReason)
+
+        val readyState = RootUiState(
+            device = supportedDevice(),
+            shizuku = ShizukuState(
+                stage = ShizukuStage.READY,
+                installed = true,
+                binderAlive = true,
+                permissionGranted = true,
+                version = 13,
+            ),
+        )
+        val ready = UiBridge.toHomeUiState(readyState)
+        assertEquals(UiShizukuStatus.READY, ready.shizuku.status)
+        assertTrue(ready.shizuku.isReady)
+        assertEquals(13, ready.shizuku.version)
+        assertTrue(ready.canStartRoot)
+        assertEquals(StartBlockedReason.NONE, ready.startBlockedReason)
+
+        val unknown = UiBridge.toHomeUiState(RootUiState(device = supportedDevice()))
+        assertEquals(UiShizukuStatus.CHECKING, unknown.shizuku.status)
+        assertFalse(unknown.shizuku.needsSetup)
+        assertTrue(unknown.canStartRoot)
     }
 }

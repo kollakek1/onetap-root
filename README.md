@@ -40,6 +40,11 @@
 
 ## ✨ Возможности
 
+- **Мастер подключения Shizuku** — приложение сразу при старте проверяет Shizuku (установлен /
+  запущен / есть разрешение) и само открывает пошаговый онбординг: объясняет, зачем нужен
+  Shizuku, показывает живой статус, кнопки «Установить Shizuku», «Открыть Shizuku»,
+  «Беспроводная отладка», «Разрешить доступ», копирование ADB-команды и автообновление статуса
+  (опрос + `ON_RESUME`). На главной — компактная карточка статуса Shizuku.
 - **One Tap Root** — большая hero-кнопка с подтверждением, понятным таймлайном из 6 шагов и
   живой лог-консолью.
 - **Material 3 / Material You** — dynamic color на Android 12+, фирменная fallback-палитра
@@ -73,6 +78,15 @@
     <td align="center"><img src="docs/screenshots/settings-dark.png" width="240" alt="Настройки — тёмная тема"><br><sub><b>Настройки</b> · тёмная тема</sub></td>
     <td align="center"><img src="docs/screenshots/about-light.png" width="240" alt="О приложении"><br><sub><b>О приложении</b> · кредиты</sub></td>
     <td align="center"><img src="docs/screenshots/app-running-english-dark.png" width="240" alt="English, выполнение"><br><sub><b>English</b> · выполнение</sub></td>
+  </tr>
+</table>
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/screenshots/setup-permission-light.png" width="240" alt="Мастер Shizuku — нужно разрешение"><br><sub><b>Мастер Shizuku</b> · нужно разрешение</sub></td>
+    <td align="center"><img src="docs/screenshots/setup-not-running-english.png" width="240" alt="Shizuku setup — not running (EN)"><br><sub><b>Shizuku setup</b> · not running (EN)</sub></td>
+    <td align="center"><img src="docs/screenshots/setup-not-installed-dark.png" width="240" alt="Мастер Shizuku — не установлен"><br><sub><b>Мастер Shizuku</b> · не установлен</sub></td>
+    <td align="center"><img src="docs/screenshots/setup-ready-dark.png" width="240" alt="Мастер Shizuku — готово"><br><sub><b>Мастер Shizuku</b> · готово</sub></td>
   </tr>
 </table>
 
@@ -169,9 +183,16 @@ $env:JAVA_HOME = "C:\path\to\jdk-17"
 APK: `app/build/outputs/apk/debug/app-debug.apk`. Путь к SDK — в `local.properties`
 (`sdk.dir=...`).
 
-**Использование:** установить и запустить [Shizuku](https://shizuku.rikka.app/), выдать
-приложению разрешение Shizuku, открыть OneTap Root → «One Tap Root» → подтвердить.
-После успеха: `su -c id` из ADB/терминала → `uid=0(root) context=u:r:ksu:s0`.
+**Использование:**
+1. Открыть OneTap Root — приложение сразу проверит Shizuku и, если он не готов, откроет
+   **мастер подключения Shizuku** с пошаговой инструкцией (установка → запуск через Wireless
+   debugging или ADB → выдача разрешения).
+2. Нажать «Разрешить доступ к Shizuku» и подтвердить системный диалог; статус обновится сам.
+3. Когда Shizuku готов — «Продолжить к One Tap Root» → «One Tap Root» → подтвердить.
+4. После успеха: `su -c id` из ADB/терминала → `uid=0(root) context=u:r:ksu:s0`.
+
+Без Shizuku приложение всё равно показывает карточку устройства, но кнопка запуска root
+заблокирована с подсказкой «Сначала подключите Shizuku».
 
 ## 🧱 Структура репозитория
 
@@ -183,7 +204,7 @@ OneTapRoot/
 │  └─ ui/                       # Material 3 тема, компоненты, экраны, строки RU/EN
 ├─ app/src/main/assets/payload/ # wacom99491, target.conf, ksyms.txt, ksud, stage.sh,
 │                               # ko_src.ko, hd_src.ko, ko.properties
-├─ app/src/test/                # 139 JVM unit-тестов ядра
+├─ app/src/test/                # 142 JVM unit-тестов ядра
 ├─ native/p99491/               # исходники нативного harness (C, hd/vrhd.c)
 ├─ docs/                        # ROOT-PIPELINE.md, INTEGRATION.md, design-m3.md,
 │                               # screenshots/, skills-*.md
@@ -209,7 +230,7 @@ OneTapRoot/
 |---|---|
 | Нативный рут на iQOO Neo10 `PD2425_A_17.2.15.3.W10` (через ADB shell) | ✅ `kernelsu` Live, `su -c id` → `uid=0(root) u:r:ksu:s0`, `Enforcing` |
 | `assembleDebug` / `assembleRelease` | ✅ `BUILD SUCCESSFUL` |
-| JVM unit-тесты ядра (JUnit 4) | ✅ 139 / 139 |
+| JVM unit-тесты ядра (JUnit 4) | ✅ 142 / 142 |
 | Compose `@Preview` рендеры | ✅ 41 preview (light/dark, RU/EN) |
 | E2E из APK через Shizuku | ⏳ не проверено на устройстве |
 

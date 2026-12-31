@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.onetap.root.core.data.DeviceInfoProvider
 import com.onetap.root.core.data.InMemorySettingsStore
+import com.onetap.root.core.data.ReadyShizukuStatusProvider
 import com.onetap.root.core.data.SettingsStore
+import com.onetap.root.core.data.ShizukuStatusProvider
 import com.onetap.root.core.engine.RootEngine
 import com.onetap.root.core.engine.RootEvent
 import com.onetap.root.core.engine.RootRunResult
@@ -18,6 +20,8 @@ import com.onetap.root.core.model.RootStage
 import com.onetap.root.core.model.RootStatus
 import com.onetap.root.core.model.RootSteps
 import com.onetap.root.core.model.RootUiState
+import com.onetap.root.core.model.ShizukuStage
+import com.onetap.root.core.model.ShizukuState
 import com.onetap.root.core.model.ThemeMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +52,7 @@ class RootViewModel internal constructor(
     private val deviceInfoProvider: DeviceInfoProvider,
     private val settingsStore: SettingsStore,
     private val scopeOverride: CoroutineScope?,
+    private val shizukuStatusProvider: ShizukuStatusProvider = ReadyShizukuStatusProvider,
     private val clock: () -> Long,
 ) : ViewModel() {
 
@@ -56,7 +61,7 @@ class RootViewModel internal constructor(
         engine: RootEngine,
         deviceInfoProvider: DeviceInfoProvider,
         settingsStore: SettingsStore = InMemorySettingsStore(),
-    ) : this(engine, deviceInfoProvider, settingsStore, null, System::currentTimeMillis)
+    ) : this(engine, deviceInfoProvider, settingsStore, null, ReadyShizukuStatusProvider, System::currentTimeMillis)
 
     private val scope: CoroutineScope
         get() = scopeOverride ?: viewModelScope
@@ -68,6 +73,7 @@ class RootViewModel internal constructor(
 
     private var runJob: Job? = null
     private var refreshJob: Job? = null
+    private var shizukuJob: Job? = null
     private var runToken: Long = 0
 
     /**
@@ -90,6 +96,35 @@ class RootViewModel internal constructor(
     }
 
     /**
+     * Re-checks Shizuku availability (installed / binder alive / permission granted).
+     * Drives the onboarding checklist, the Home status card and the launch-button gate.
+     */
+    fun refreshShizuku() {
+        shizukuJob?.cancel()
+        shizukuJob = scope.launch {
+            _state.update { st ->
+                if (st.shizuku.stage == ShizukuStage.UNKNOWN) {
+                    st.copy(
+                        shizuku = st.shizuku.copy(stage = ShizukuStage.CHECKING),
+                        shizukuLoading = true,
+                    )
+                } else {
+                    // Keep the last known stage while refreshing to avoid UI flicker during polling.
+                    st.copy(shizukuLoading = true)
+                }
+            }
+            val result = try {
+                shizukuStatusProvider.check()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                ShizukuState(stage = ShizukuStage.UNKNOWN, checkedAtMillis = clock())
+            }
+            _state.update { it.copy(shizuku = result, shizukuLoading = false) }
+        }
+    }
+
+    /**
      * Starts the one-tap pipeline. No-op when already running, already rooted, or when this
      * boot was already consumed by a previous attempt (a warning is logged in those cases).
      */
@@ -102,6 +137,10 @@ class RootViewModel internal constructor(
         }
         if (snapshot.bootConsumed) {
             appendLog(LogLevel.WARN, "This boot was already used for an attempt; reboot before retrying.")
+            return
+        }
+        if (snapshot.shizuku.blocksRoot) {
+            appendLog(LogLevel.WARN, "Shizuku is not ready (${snapshot.shizuku.stage}); complete Shizuku setup first.")
             return
         }
         val token = ++runToken

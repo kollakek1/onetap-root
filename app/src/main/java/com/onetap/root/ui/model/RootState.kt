@@ -110,6 +110,35 @@ enum class StartBlockedReason {
 
     /** Root is already active in this boot. */
     ROOT_ACTIVE,
+
+    /** Shizuku is not installed, not running or has not granted permission yet. */
+    SHIZUKU_REQUIRED,
+}
+
+/** Shizuku readiness states shown by the setup wizard and the Home status card. */
+enum class ShizukuStatus {
+    CHECKING,
+    NOT_INSTALLED,
+    NOT_RUNNING,
+    NO_PERMISSION,
+    READY,
+    UNSUPPORTED,
+    UNKNOWN,
+}
+
+/** Shizuku snapshot rendered by the UI. */
+@Immutable
+data class ShizukuUiState(
+    val status: ShizukuStatus = ShizukuStatus.READY,
+    val installed: Boolean = true,
+    val binderAlive: Boolean = true,
+    val permissionGranted: Boolean = true,
+    val version: Int? = null,
+) {
+    val isReady: Boolean get() = status == ShizukuStatus.READY
+    val needsSetup: Boolean
+        get() = status == ShizukuStatus.NOT_INSTALLED || status == ShizukuStatus.NOT_RUNNING ||
+            status == ShizukuStatus.NO_PERMISSION || status == ShizukuStatus.UNSUPPORTED
 }
 
 /** Outcome of a finished (or interrupted) run, also used for history entries. */
@@ -188,6 +217,8 @@ data class DeviceInfo(
 data class HomeUiState(
     val device: DeviceInfo? = null,
     val isDeviceLoading: Boolean = false,
+    /** Shizuku readiness; drives the setup banner on Home and the launch gate. */
+    val shizuku: ShizukuUiState = ShizukuUiState(),
     val runStatus: RootRunStatus = RootRunStatus.IDLE,
     val steps: List<RootStepState> = RootStage.ordered.map { RootStepState(it) },
     /** Optional fine-grained progress (0f..1f). When `null`, progress is derived from [steps]. */

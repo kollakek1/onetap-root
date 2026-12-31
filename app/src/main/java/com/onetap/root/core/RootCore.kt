@@ -2,6 +2,7 @@ package com.onetap.root.core
 
 import android.content.Context
 import com.onetap.root.core.data.AndroidLocalDevice
+import com.onetap.root.core.data.AndroidShizukuStatusProvider
 import com.onetap.root.core.data.AssetPayloadSource
 import com.onetap.root.core.data.SettingsStore
 import com.onetap.root.core.data.SharedPreferencesSettingsStore
@@ -60,6 +61,9 @@ object RootCore {
             // Local Build/Os snapshot keeps the device card populated before Shizuku is granted.
             deviceInfoProvider = ShellDeviceInfoProvider(shell, AndroidLocalDevice.snapshot()),
             settingsStore = settingsStore,
+            scopeOverride = null,
+            clock = System::currentTimeMillis,
+            shizukuStatusProvider = AndroidShizukuStatusProvider(appContext),
         )
     }
 }

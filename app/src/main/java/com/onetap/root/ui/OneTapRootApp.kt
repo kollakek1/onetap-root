@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -21,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,12 +51,20 @@ import com.onetap.root.ui.screens.AboutScreen
 import com.onetap.root.ui.screens.HistoryScreen
 import com.onetap.root.ui.screens.HomeScreen
 import com.onetap.root.ui.screens.SettingsScreen
+import com.onetap.root.ui.screens.ShizukuSetupScreen
 import com.onetap.root.ui.text.LocalStrings
 import com.onetap.root.ui.theme.OneTapRootTheme
 import kotlinx.coroutines.launch
 
-/** Top-level destinations of the app (bottom navigation). */
-private enum class AppDestination { HOME, HISTORY, SETTINGS, ABOUT }
+/** Top-level destinations of the app. SETUP is a full-screen onboarding wizard without bottom nav. */
+private enum class AppDestination { HOME, HISTORY, SETTINGS, ABOUT, SETUP }
+
+private val NavDestinations = listOf(
+    AppDestination.HOME,
+    AppDestination.HISTORY,
+    AppDestination.SETTINGS,
+    AppDestination.ABOUT,
+)
 
 /**
  * Root composable of OneTap Root.
@@ -79,9 +89,18 @@ fun OneTapRootApp(
 ) {
     var destination by rememberSaveable { mutableStateOf(AppDestination.HOME) }
     var logExpanded by rememberSaveable { mutableStateOf(true) }
+    var autoSetupHandled by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
+
+    // First launch / not-ready Shizuku: open the setup wizard automatically once.
+    LaunchedEffect(state.shizuku.status) {
+        if (!autoSetupHandled && state.shizuku.needsSetup) {
+            autoSetupHandled = true
+            destination = AppDestination.SETUP
+        }
+    }
 
     OneTapRootTheme(
         themeMode = preferences.themeMode,
@@ -97,13 +116,16 @@ fun OneTapRootApp(
                 OneTapTopBar(
                     destination = destination,
                     runStatus = state.runStatus,
+                    onBack = { destination = AppDestination.HOME },
                 )
             },
             bottomBar = {
-                OneTapNavigationBar(
-                    current = destination,
-                    onSelect = { destination = it },
-                )
+                if (destination != AppDestination.SETUP) {
+                    OneTapNavigationBar(
+                        current = destination,
+                        onSelect = { destination = it },
+                    )
+                }
             },
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         ) { innerPadding ->
@@ -118,6 +140,7 @@ fun OneTapRootApp(
                         actions = actions,
                         logExpanded = logExpanded,
                         onLogExpandedChange = { logExpanded = it },
+                        onOpenSetup = { destination = AppDestination.SETUP },
                         onCopyLog = { text ->
                             clipboard.setText(AnnotatedString(text))
                             scope.launch {
@@ -128,6 +151,14 @@ fun OneTapRootApp(
                                 )
                             }
                         },
+                    )
+
+                    AppDestination.SETUP -> ShizukuSetupScreen(
+                        shizuku = state.shizuku,
+                        actions = actions,
+                        onContinue = { destination = AppDestination.HOME },
+                        onBack = { destination = AppDestination.HOME },
+                        modifier = Modifier.fillMaxSize(),
                     )
 
                     AppDestination.HISTORY -> HistoryScreen(
@@ -154,11 +185,22 @@ fun OneTapRootApp(
 private fun OneTapTopBar(
     destination: AppDestination,
     runStatus: RootRunStatus,
+    onBack: () -> Unit,
 ) {
     val strings = LocalStrings.current
     val scheme = MaterialTheme.colorScheme
 
     TopAppBar(
+        navigationIcon = {
+            if (destination == AppDestination.SETUP) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = OneTapIcons.ArrowBack,
+                        contentDescription = strings.actionCancel,
+                    )
+                }
+            }
+        },
         title = {
             if (destination == AppDestination.HOME) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -187,6 +229,7 @@ private fun OneTapTopBar(
                         AppDestination.HISTORY -> strings.navHistory
                         AppDestination.SETTINGS -> strings.navSettings
                         AppDestination.ABOUT -> strings.navAbout
+                        AppDestination.SETUP -> strings.shizukuSetupTitle
                         AppDestination.HOME -> strings.appName
                     },
                     style = MaterialTheme.typography.titleLarge,
@@ -222,18 +265,20 @@ private fun OneTapNavigationBar(
     val scheme = MaterialTheme.colorScheme
 
     NavigationBar(containerColor = scheme.surfaceContainer) {
-        AppDestination.entries.forEach { destination ->
+        NavDestinations.forEach { destination ->
             val label = when (destination) {
                 AppDestination.HOME -> strings.navHome
                 AppDestination.HISTORY -> strings.navHistory
                 AppDestination.SETTINGS -> strings.navSettings
                 AppDestination.ABOUT -> strings.navAbout
+                AppDestination.SETUP -> strings.shizukuSetupTitle
             }
             val icon: ImageVector = when (destination) {
                 AppDestination.HOME -> OneTapIcons.Home
                 AppDestination.HISTORY -> OneTapIcons.History
                 AppDestination.SETTINGS -> OneTapIcons.Settings
                 AppDestination.ABOUT -> OneTapIcons.Info
+                AppDestination.SETUP -> OneTapIcons.Key
             }
             NavigationBarItem(
                 selected = current == destination,

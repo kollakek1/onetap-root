@@ -61,4 +61,8 @@ data class OneTapRootActions(
     val onThemeModeChange: (ThemeMode) -> Unit = {},
     val onDynamicColorChange: (Boolean) -> Unit = {},
     val onLanguageChange: (AppLanguage) -> Unit = {},
+    /** Triggers the Shizuku runtime-permission dialog (or waits for the binder first). */
+    val onRequestShizukuPermission: () -> Unit = {},
+    /** Re-checks Shizuku installed/binder/permission state. */
+    val onRefreshShizuku: () -> Unit = {},
 )

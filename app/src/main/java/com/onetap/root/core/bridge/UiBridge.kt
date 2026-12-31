@@ -9,6 +9,8 @@ import com.onetap.root.core.model.RootStage as CoreStage
 import com.onetap.root.core.model.RootStatus
 import com.onetap.root.core.model.RootStepState as CoreStepState
 import com.onetap.root.core.model.RootUiState
+import com.onetap.root.core.model.ShizukuStage as CoreShizukuStage
+import com.onetap.root.core.model.ShizukuState as CoreShizukuState
 import com.onetap.root.core.model.TargetSpec
 import com.onetap.root.core.model.ThemeMode as CoreThemeMode
 import com.onetap.root.ui.model.AppLanguage as UiLanguage
@@ -24,6 +26,8 @@ import com.onetap.root.ui.model.RootRunStatus
 import com.onetap.root.ui.model.RootStage as UiStage
 import com.onetap.root.ui.model.RootStepState as UiStepState
 import com.onetap.root.ui.model.SelinuxStatus
+import com.onetap.root.ui.model.ShizukuStatus as UiShizukuStatus
+import com.onetap.root.ui.model.ShizukuUiState
 import com.onetap.root.ui.model.StartBlockedReason
 import com.onetap.root.ui.model.StepStatus
 import com.onetap.root.ui.model.ThemeMode as UiThemeMode
@@ -62,16 +66,19 @@ object UiBridge {
     ): HomeUiState {
         val device = state.device?.takeIf { it.isLoaded }?.let { mapDevice(it, target) }
         val supported = device?.supported == true
+        val shizuku = mapShizuku(state.shizuku, state.shizukuLoading)
         val blockedReason = when {
             state.isRunning -> StartBlockedReason.NONE
             state.isRootActive -> StartBlockedReason.ROOT_ACTIVE
             state.bootConsumed -> StartBlockedReason.REBOOT_REQUIRED
             !supported -> StartBlockedReason.DEVICE_UNSUPPORTED
+            state.shizuku.blocksRoot -> StartBlockedReason.SHIZUKU_REQUIRED
             else -> StartBlockedReason.NONE
         }
         return HomeUiState(
             device = device,
             isDeviceLoading = state.deviceLoading,
+            shizuku = shizuku,
             runStatus = mapStatus(state.status),
             steps = state.steps.map { step ->
                 UiStepState(
@@ -87,7 +94,7 @@ object UiBridge {
             },
             logs = state.logs.map { LogEntry(text = it.text, level = mapLogLevel(it.level)) },
             result = if (state.resultDismissed) null else mapResult(state),
-            canStartRoot = state.canStart && supported,
+            canStartRoot = state.canStart && supported && !state.shizuku.blocksRoot,
             startBlockedReason = blockedReason,
             canCancel = state.isRunning,
             history = history,
@@ -109,6 +116,7 @@ object UiBridge {
         onDynamicColorChange: (Boolean) -> Unit = {},
         onThemeModeChange: ((UiThemeMode) -> Unit)? = null,
         onLanguageChange: ((UiLanguage) -> Unit)? = null,
+        onRequestShizukuPermission: () -> Unit = {},
     ): OneTapRootActions = OneTapRootActions(
         onStartRoot = viewModel::startRoot,
         onCancelRoot = viewModel::cancel,
@@ -119,6 +127,8 @@ object UiBridge {
         onThemeModeChange = onThemeModeChange ?: { viewModel.setThemeMode(toCoreThemeMode(it)) },
         onDynamicColorChange = onDynamicColorChange,
         onLanguageChange = onLanguageChange ?: { viewModel.setLanguage(toCoreLanguage(it)) },
+        onRequestShizukuPermission = onRequestShizukuPermission,
+        onRefreshShizuku = viewModel::refreshShizuku,
     )
 
     // ---------------------------------------------------------------- enum conversions
@@ -183,6 +193,27 @@ object UiBridge {
     }
 
     // ---------------------------------------------------------------- internals
+
+    fun mapShizuku(state: CoreShizukuState, loading: Boolean = false): ShizukuUiState {
+        val status = when {
+            loading && state.stage != CoreShizukuStage.READY -> UiShizukuStatus.CHECKING
+            else -> when (state.stage) {
+                CoreShizukuStage.UNKNOWN, CoreShizukuStage.CHECKING -> UiShizukuStatus.CHECKING
+                CoreShizukuStage.NOT_INSTALLED -> UiShizukuStatus.NOT_INSTALLED
+                CoreShizukuStage.NOT_RUNNING -> UiShizukuStatus.NOT_RUNNING
+                CoreShizukuStage.NO_PERMISSION -> UiShizukuStatus.NO_PERMISSION
+                CoreShizukuStage.READY -> UiShizukuStatus.READY
+                CoreShizukuStage.UNSUPPORTED -> UiShizukuStatus.UNSUPPORTED
+            }
+        }
+        return ShizukuUiState(
+            status = status,
+            installed = state.installed,
+            binderAlive = state.binderAlive,
+            permissionGranted = state.permissionGranted,
+            version = state.version,
+        )
+    }
 
     private fun mapDevice(device: CoreDeviceInfo, target: TargetSpec): UiDeviceInfo = UiDeviceInfo(
         model = device.marketName.ifBlank { device.model }.ifBlank { device.device }.ifBlank { "Unknown" },

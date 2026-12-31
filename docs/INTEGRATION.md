@@ -68,7 +68,7 @@ detached-запуск → разбор логов → проверка.
 | `RootCore.kt` | Фабрика `createViewModel(context)` и `requestShizukuPermission()` |
 | `bridge/UiBridge.kt` | Адаптер core → UI-контракт: `toHomeUiState()`, `toAppPreferences()`, `actions(viewModel)` |
 
-Unit-тесты: `app/src/test/java/com/onetap/root/core/**` — 139 тестов (JUnit 4), см. §12.
+Unit-тесты: `app/src/test/java/com/onetap/root/core/**` — 142 тестов (JUnit 4), см. §12.
 
 ---
 
@@ -565,7 +565,7 @@ compileSdk 35, lifecycle-viewmodel-ktx 2.8.7, coroutines-android 1.9.0, JUnit 4.
 | `shell.ShellSupportTest` | 9 | `ShellQuote`, `RootIdentity`, `FakeShellExecutor`, `ShellDeviceInfoProvider` |
 | `shell.ShizukuShellExecutorTest` | 15 | `exec`/таймаут/отмена, `readFile`/`writeFile` (стриминг + base64-fallback), `su -c id`, `getprop`, reflection fail-closed |
 | `bridge.UiBridgeTest` | 7 | маппинг core → `HomeUiState`/`AppPreferences`/`OneTapRootActions` |
-| **Итого** | **139** | все зелёные |
+| **Итого** | **142** | все зелёные |
 
 \* имя класса — `model.RootStepsAndModelsTest`.
 
@@ -576,6 +576,6 @@ compileSdk 35, lifecycle-viewmodel-ktx 2.8.7, coroutines-android 1.9.0, JUnit 4.
 > компиляции `ui/theme/Theme.kt:44` (`LocaleList.count()` → должно быть `size()`) — это
 > файл агента №2, находящийся в работе; к `core/` отношения не имеет. Проверено на копии
 > проекта во временном каталоге: с заменой только этой одной строки на `size()` весь проект
-> (весь `ui/` + `core/` + `bridge/`) компилируется, и все **139** тестов проходят. Ядро и
+> (весь `ui/` + `core/` + `bridge/`) компилируется, и все **142** тестов проходят. Ядро и
 > мост также независимо проверены в изолированном Gradle-стенде с тем же набором
 > зависимостей.

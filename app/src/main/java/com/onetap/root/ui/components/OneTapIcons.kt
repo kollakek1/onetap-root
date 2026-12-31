@@ -1,6 +1,7 @@
 package com.onetap.root.ui.components
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Android
@@ -17,6 +18,8 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DeveloperMode
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -36,11 +39,13 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
@@ -67,6 +72,10 @@ object OneTapIcons {
     val Terminal: ImageVector get() = Icons.Rounded.Terminal
     val Bug: ImageVector get() = Icons.Rounded.BugReport
     val Code: ImageVector get() = Icons.Rounded.Code
+    val TaskAlt: ImageVector get() = Icons.Rounded.TaskAlt
+    val Download: ImageVector get() = Icons.Rounded.Download
+    val DeveloperMode: ImageVector get() = Icons.Rounded.DeveloperMode
+    val Wifi: ImageVector get() = Icons.Rounded.Wifi
 
     // Device & status
     val Smartphone: ImageVector get() = Icons.Rounded.Smartphone
@@ -87,6 +96,7 @@ object OneTapIcons {
     val Article: ImageVector get() = Icons.AutoMirrored.Rounded.Article
     val ExpandMore: ImageVector get() = Icons.Rounded.ExpandMore
     val ExpandLess: ImageVector get() = Icons.Rounded.ExpandLess
+    val ArrowBack: ImageVector get() = Icons.AutoMirrored.Rounded.ArrowBack
     val ChevronRight: ImageVector get() = Icons.Rounded.ChevronRight
     val ContentCopy: ImageVector get() = Icons.Rounded.ContentCopy
     val Delete: ImageVector get() = Icons.Rounded.DeleteOutline

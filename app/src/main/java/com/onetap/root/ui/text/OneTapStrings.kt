@@ -128,6 +128,49 @@ class OneTapStrings(
     val resultModeValue: String get() = resources.getString(R.string.ot_result_mode_value)
     val resultStep: String get() = resources.getString(R.string.ot_result_step)
 
+    // ---- Shizuku setup ----
+    val shizukuSetupTitle: String get() = resources.getString(R.string.ot_shizuku_setup_title)
+    val shizukuSetupSubtitle: String get() = resources.getString(R.string.ot_shizuku_setup_subtitle)
+    val shizukuStatusTitle: String get() = resources.getString(R.string.ot_shizuku_status_title)
+    val shizukuChecking: String get() = resources.getString(R.string.ot_shizuku_checking)
+    val shizukuCheckingDesc: String get() = resources.getString(R.string.ot_shizuku_checking_desc)
+    val shizukuNotInstalled: String get() = resources.getString(R.string.ot_shizuku_not_installed)
+    val shizukuNotInstalledDesc: String get() = resources.getString(R.string.ot_shizuku_not_installed_desc)
+    val shizukuNotRunning: String get() = resources.getString(R.string.ot_shizuku_not_running)
+    val shizukuNotRunningDesc: String get() = resources.getString(R.string.ot_shizuku_not_running_desc)
+    val shizukuNoPermission: String get() = resources.getString(R.string.ot_shizuku_no_permission)
+    val shizukuNoPermissionDesc: String get() = resources.getString(R.string.ot_shizuku_no_permission_desc)
+    val shizukuReady: String get() = resources.getString(R.string.ot_shizuku_ready)
+    val shizukuReadyDesc: String get() = resources.getString(R.string.ot_shizuku_ready_desc)
+    val shizukuUnsupported: String get() = resources.getString(R.string.ot_shizuku_unsupported)
+    val shizukuUnsupportedDesc: String get() = resources.getString(R.string.ot_shizuku_unsupported_desc)
+    val shizukuActionInstall: String get() = resources.getString(R.string.ot_shizuku_action_install)
+    val shizukuActionOpen: String get() = resources.getString(R.string.ot_shizuku_action_open)
+    val shizukuActionGrant: String get() = resources.getString(R.string.ot_shizuku_action_grant)
+    val shizukuActionGrantAgain: String get() = resources.getString(R.string.ot_shizuku_action_grant_again)
+    val shizukuActionRefresh: String get() = resources.getString(R.string.ot_shizuku_action_refresh)
+    val shizukuActionWireless: String get() = resources.getString(R.string.ot_shizuku_action_wireless)
+    val shizukuActionContinue: String get() = resources.getString(R.string.ot_shizuku_action_continue)
+    val shizukuActionLater: String get() = resources.getString(R.string.ot_shizuku_action_later)
+    val shizukuWhyTitle: String get() = resources.getString(R.string.ot_shizuku_why_title)
+    val shizukuWhyBody: String get() = resources.getString(R.string.ot_shizuku_why_body)
+    val shizukuStep1Title: String get() = resources.getString(R.string.ot_shizuku_step1_title)
+    val shizukuStep1Desc: String get() = resources.getString(R.string.ot_shizuku_step1_desc)
+    val shizukuStep2Title: String get() = resources.getString(R.string.ot_shizuku_step2_title)
+    val shizukuStep2Desc: String get() = resources.getString(R.string.ot_shizuku_step2_desc)
+    val shizukuStep3Title: String get() = resources.getString(R.string.ot_shizuku_step3_title)
+    val shizukuStep3Desc: String get() = resources.getString(R.string.ot_shizuku_step3_desc)
+    val shizukuAdbCopied: String get() = resources.getString(R.string.ot_shizuku_adb_copied)
+    val shizukuCopyAdb: String get() = resources.getString(R.string.ot_shizuku_copy_adb)
+    val shizukuStepsTitle: String get() = resources.getString(R.string.ot_shizuku_steps_title)
+    val shizukuNote: String get() = resources.getString(R.string.ot_shizuku_note)
+    val shizukuCardTitleReady: String get() = resources.getString(R.string.ot_shizuku_card_title_ready)
+    val shizukuCardTitleSetup: String get() = resources.getString(R.string.ot_shizuku_card_title_setup)
+    val shizukuCardDescReady: String get() = resources.getString(R.string.ot_shizuku_card_desc_ready)
+    val shizukuCardCtaSetup: String get() = resources.getString(R.string.ot_shizuku_card_cta_setup)
+    val shizukuCardCtaGrant: String get() = resources.getString(R.string.ot_shizuku_card_cta_grant)
+    val shizukuAdbCommand: String get() = resources.getString(R.string.ot_shizuku_adb_command)
+
     // ---- Settings ----
     val settingsAppearance: String get() = resources.getString(R.string.ot_settings_appearance)
     val settingsTheme: String get() = resources.getString(R.string.ot_settings_theme)
@@ -212,6 +255,9 @@ class OneTapStrings(
     fun confirmDevice(deviceName: String): String =
         resources.getString(R.string.ot_confirm_device, deviceName)
 
+    fun shizukuVersion(version: Int): String =
+        resources.getString(R.string.ot_shizuku_version, version)
+
     fun logLinesCount(count: Int): String =
         resources.getString(R.string.ot_log_lines_count, count)
 
@@ -253,7 +299,29 @@ class OneTapStrings(
             resources.getString(R.string.ot_hero_reboot_required_support)
         StartBlockedReason.DEVICE_UNSUPPORTED ->
             resources.getString(R.string.ot_hero_device_unsupported_support)
+        StartBlockedReason.SHIZUKU_REQUIRED -> resources.getString(R.string.ot_hero_shizuku_required_support)
         StartBlockedReason.ROOT_ACTIVE, StartBlockedReason.NONE -> heroUnavailableSupport
+    }
+
+    /** Title, description and action hint for a Shizuku setup state. */
+    fun shizukuTitle(status: com.onetap.root.ui.model.ShizukuStatus): String = when (status) {
+        com.onetap.root.ui.model.ShizukuStatus.CHECKING,
+        com.onetap.root.ui.model.ShizukuStatus.UNKNOWN -> shizukuChecking
+        com.onetap.root.ui.model.ShizukuStatus.NOT_INSTALLED -> shizukuNotInstalled
+        com.onetap.root.ui.model.ShizukuStatus.NOT_RUNNING -> shizukuNotRunning
+        com.onetap.root.ui.model.ShizukuStatus.NO_PERMISSION -> shizukuNoPermission
+        com.onetap.root.ui.model.ShizukuStatus.READY -> shizukuReady
+        com.onetap.root.ui.model.ShizukuStatus.UNSUPPORTED -> shizukuUnsupported
+    }
+
+    fun shizukuDescription(status: com.onetap.root.ui.model.ShizukuStatus): String = when (status) {
+        com.onetap.root.ui.model.ShizukuStatus.CHECKING,
+        com.onetap.root.ui.model.ShizukuStatus.UNKNOWN -> shizukuCheckingDesc
+        com.onetap.root.ui.model.ShizukuStatus.NOT_INSTALLED -> shizukuNotInstalledDesc
+        com.onetap.root.ui.model.ShizukuStatus.NOT_RUNNING -> shizukuNotRunningDesc
+        com.onetap.root.ui.model.ShizukuStatus.NO_PERMISSION -> shizukuNoPermissionDesc
+        com.onetap.root.ui.model.ShizukuStatus.READY -> shizukuReadyDesc
+        com.onetap.root.ui.model.ShizukuStatus.UNSUPPORTED -> shizukuUnsupportedDesc
     }
 
     fun stepStatusLabel(status: StepStatus): String = when (status) {

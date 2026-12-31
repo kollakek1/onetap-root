@@ -71,6 +71,7 @@
     <string name="ot_hero_unavailable_support">Запуск сейчас недоступен</string>
     <string name="ot_hero_reboot_required_support">Для повтора перезагрузите устройство</string>
     <string name="ot_hero_device_unsupported_support">Это устройство не поддерживается</string>
+    <string name="ot_hero_shizuku_required_support">Сначала подключите Shizuku</string>
 
     <!-- Confirmation dialog -->
     <string name="ot_confirm_title">Запустить One Tap Root?</string>
@@ -178,6 +179,50 @@
     <string name="ot_about_link_kernelsu_site">Сайт KernelSU</string>
     <string name="ot_about_disclaimer_title">Дисклеймер</string>
     <string name="ot_about_disclaimer_body">Используйте OneTap Root только на своём устройстве и на свой риск. Авторы не несут ответственности за возможный ущерб или потерю данных.</string>
+
+    <!-- Shizuku setup -->
+    <string name="ot_shizuku_setup_title">Подключим Shizuku</string>
+    <string name="ot_shizuku_setup_subtitle">OneTap Root — обычное приложение без root-прав. Shizuku даёт ему доступ к shell (uid 2000) — без этого запустить эксплойт нельзя.</string>
+    <string name="ot_shizuku_status_title">Статус Shizuku</string>
+    <string name="ot_shizuku_checking">Проверяем Shizuku…</string>
+    <string name="ot_shizuku_checking_desc">Ищем приложение Shizuku, запущенный сервис и разрешение.</string>
+    <string name="ot_shizuku_not_installed">Shizuku не установлен</string>
+    <string name="ot_shizuku_not_installed_desc">Установите Shizuku из Google Play или GitHub и вернитесь сюда.</string>
+    <string name="ot_shizuku_not_running">Shizuku не запущен</string>
+    <string name="ot_shizuku_not_running_desc">Откройте Shizuku и запустите его через «Беспроводную отладку» (Android 11+) или ADB.</string>
+    <string name="ot_shizuku_no_permission">Нужно разрешение</string>
+    <string name="ot_shizuku_no_permission_desc">Shizuku запущен. Разрешите OneTap Root использовать его.</string>
+    <string name="ot_shizuku_ready">Shizuku готов</string>
+    <string name="ot_shizuku_ready_desc">Доступ к shell получен — можно запускать One Tap Root.</string>
+    <string name="ot_shizuku_unsupported">Shizuku устарел</string>
+    <string name="ot_shizuku_unsupported_desc">Установите Shizuku v11 или новее.</string>
+    <string name="ot_shizuku_version">Версия %1$d</string>
+    <string name="ot_shizuku_action_install">Установить Shizuku</string>
+    <string name="ot_shizuku_action_open">Открыть Shizuku</string>
+    <string name="ot_shizuku_action_grant">Разрешить доступ к Shizuku</string>
+    <string name="ot_shizuku_action_grant_again">Запросить разрешение снова</string>
+    <string name="ot_shizuku_action_refresh">Проверить снова</string>
+    <string name="ot_shizuku_action_wireless">Беспроводная отладка</string>
+    <string name="ot_shizuku_action_continue">Продолжить к One Tap Root</string>
+    <string name="ot_shizuku_action_later">Настроить позже</string>
+    <string name="ot_shizuku_why_title">Зачем нужен Shizuku?</string>
+    <string name="ot_shizuku_why_body">Android-приложения работают в песочнице без доступа к /dev/uhid и tracefs. Shizuku — открытый мост, который позволяет приложению выполнять команды от имени ADB shell (uid 2000) — именно это нужно эксплойту. После запуска Shizuku ПК не нужен.</string>
+    <string name="ot_shizuku_step1_title">1. Установите Shizuku</string>
+    <string name="ot_shizuku_step1_desc">Установите официальное приложение Shizuku (moe.shizuku.privileged.api) из Google Play или GitHub, затем вернитесь в OneTap Root.</string>
+    <string name="ot_shizuku_step2_title">2. Запустите Shizuku</string>
+    <string name="ot_shizuku_step2_desc">Android 11+: включите «Для разработчиков» → «Беспроводная отладка», откройте Shizuku → «Запуск через беспроводную отладку» и спарьте устройство. Android 10 и ниже — запуск через ADB-команду:</string>
+    <string name="ot_shizuku_step3_title">3. Выдайте разрешение</string>
+    <string name="ot_shizuku_step3_desc">Нажмите «Разрешить доступ к Shizuku» ниже и подтвердите системный диалог. Статус обновится автоматически.</string>
+    <string name="ot_shizuku_adb_copied">ADB-команда скопирована</string>
+    <string name="ot_shizuku_copy_adb">Скопировать команду</string>
+    <string name="ot_shizuku_steps_title">Как подключить</string>
+    <string name="ot_shizuku_note">Без Shizuku можно смотреть карточку устройства, но запуск root недоступен.</string>
+    <string name="ot_shizuku_card_title_ready">Shizuku подключён</string>
+    <string name="ot_shizuku_card_title_setup">Нужен Shizuku</string>
+    <string name="ot_shizuku_card_desc_ready">Доступ к shell есть</string>
+    <string name="ot_shizuku_card_cta_setup">Настроить Shizuku</string>
+    <string name="ot_shizuku_card_cta_grant">Разрешить доступ</string>
+    <string name="ot_shizuku_adb_command">adb shell sh /storage/emulated/0/Android/data/moe.shizuku.privileged.api/start.sh</string>
 
     <!-- History -->
     <string name="ot_history_empty_title">Запусков пока нет</string>

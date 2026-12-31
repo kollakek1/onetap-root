@@ -141,6 +141,10 @@ data class RootUiState(
     val device: DeviceInfo? = null,
     /** True while [com.onetap.root.core.RootViewModel.refreshDevice] is loading. */
     val deviceLoading: Boolean = false,
+    /** Shizuku readiness (checked on every resume and driven by the setup wizard). */
+    val shizuku: ShizukuState = ShizukuState(),
+    /** True while [com.onetap.root.core.RootViewModel.refreshShizuku] is checking. */
+    val shizukuLoading: Boolean = false,
     /** KASLR slide (`0x...`) once the read-only leak succeeded, else null. */
     val slide: String? = null,
     val error: RootError? = null,

@@ -5,6 +5,7 @@ import com.onetap.root.core.data.FakeDeviceInfoProvider
 import com.onetap.root.core.data.InMemorySettingsStore
 import com.onetap.root.core.data.MapPayloadSource
 import com.onetap.root.core.data.SettingsStore
+import com.onetap.root.core.data.ShizukuStatusProvider
 import com.onetap.root.core.engine.DefaultRootEngine
 import com.onetap.root.core.engine.PayloadContract
 import com.onetap.root.core.engine.RootEngine
@@ -22,6 +23,8 @@ import com.onetap.root.core.model.RootStage
 import com.onetap.root.core.model.RootStatus
 import com.onetap.root.core.model.RootStepState
 import com.onetap.root.core.model.RootSteps
+import com.onetap.root.core.model.ShizukuStage
+import com.onetap.root.core.model.ShizukuState
 import com.onetap.root.core.model.ThemeMode
 import com.onetap.root.core.shell.FakeShellExecutor
 import com.onetap.root.core.shell.ShellResult
@@ -99,7 +102,13 @@ class RootViewModelTest {
         provider: DeviceInfoProvider = FakeDeviceInfoProvider(),
         store: SettingsStore = InMemorySettingsStore(),
         clock: () -> Long = { 1_000L },
-    ): RootViewModel = RootViewModel(engine, provider, store, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), clock)
+    ): RootViewModel = RootViewModel(
+        engine = engine,
+        deviceInfoProvider = provider,
+        settingsStore = store,
+        scopeOverride = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        clock = clock,
+    )
 
     private fun awaitState(vm: RootViewModel, timeoutMs: Long = 5_000L, predicate: (com.onetap.root.core.model.RootUiState) -> Boolean) {
         val deadline = System.nanoTime() + timeoutMs * 1_000_000
@@ -543,6 +552,58 @@ class RootViewModelTest {
         assertTrue(s.isRootActive)
         assertTrue(s.logs.any { it.text == "STAGE_OK" })
         assertNull(s.error)
+        scope.cancel()
+    }
+
+    @Test
+    fun `refreshShizuku publishes state and blocks startRoot when Shizuku is not ready`() {
+        val engine = ManualEngine()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val shizuku = ShizukuStatusProvider {
+            ShizukuState(
+                stage = ShizukuStage.NO_PERMISSION,
+                installed = true,
+                binderAlive = true,
+                permissionGranted = false,
+            )
+        }
+        val vm = RootViewModel(
+            engine = engine,
+            deviceInfoProvider = FakeDeviceInfoProvider(),
+            settingsStore = InMemorySettingsStore(),
+            scopeOverride = scope,
+            shizukuStatusProvider = shizuku,
+            clock = { 1_000L },
+        )
+
+        vm.refreshShizuku()
+        awaitState(vm) { it.shizuku.stage == ShizukuStage.NO_PERMISSION && !it.shizukuLoading }
+        assertEquals(ShizukuStage.NO_PERMISSION, vm.state.value.shizuku.stage)
+        assertTrue(vm.state.value.shizuku.installed)
+        assertTrue(vm.state.value.shizuku.binderAlive)
+
+        vm.startRoot()
+        assertEquals(0, engine.runs.get())
+        assertTrue(vm.state.value.logs.any { it.level == LogLevel.WARN && it.text.contains("Shizuku") })
+        scope.cancel()
+    }
+
+    @Test
+    fun `refreshShizuku tolerates provider failure`() {
+        val engine = ManualEngine()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val shizuku = ShizukuStatusProvider { throw IllegalStateException("binder died") }
+        val vm = RootViewModel(
+            engine = engine,
+            deviceInfoProvider = FakeDeviceInfoProvider(),
+            settingsStore = InMemorySettingsStore(),
+            scopeOverride = scope,
+            shizukuStatusProvider = shizuku,
+            clock = { 1_000L },
+        )
+
+        vm.refreshShizuku()
+        awaitState(vm) { it.shizuku.stage == ShizukuStage.UNKNOWN && !it.shizukuLoading }
         scope.cancel()
     }
 }

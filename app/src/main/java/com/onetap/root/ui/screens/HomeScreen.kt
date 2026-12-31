@@ -33,6 +33,7 @@ import com.onetap.root.ui.components.OneTapRootButton
 import com.onetap.root.ui.components.OneTapRootButtonTone
 import com.onetap.root.ui.components.ResultCard
 import com.onetap.root.ui.components.RootProgressTimeline
+import com.onetap.root.ui.components.ShizukuCard
 import com.onetap.root.ui.components.WarningCard
 import com.onetap.root.ui.model.AppLanguage
 import com.onetap.root.ui.model.HomeUiState
@@ -62,6 +63,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     logExpanded: Boolean = true,
     onLogExpandedChange: (Boolean) -> Unit = {},
+    onOpenSetup: () -> Unit = {},
     onCopyLog: (String) -> Unit = {},
 ) {
     val strings = LocalStrings.current
@@ -84,6 +86,12 @@ fun HomeScreen(
                 device = state.device,
                 isLoading = state.isDeviceLoading,
                 onRefresh = actions.onRefreshDevice,
+            )
+
+            ShizukuCard(
+                shizuku = state.shizuku,
+                onOpenSetup = onOpenSetup,
+                onRequestPermission = actions.onRequestShizukuPermission,
             )
 
             WarningCard(
