@@ -37,6 +37,21 @@ data class ScopeAppOption(
     val installed: Boolean = true,
 )
 
+/** Reachability of the Vector daemon/CLI. */
+enum class VectorState {
+    /** Not checked yet (root inactive or Shizuku unavailable). */
+    UNKNOWN,
+
+    /** CLI and daemon both respond. */
+    READY,
+
+    /** The CLI binary was not found at /data/adb/modules/zygisk_vector/cli. */
+    CLI_MISSING,
+
+    /** The CLI exists but the Vector daemon is not running (connection refused). */
+    DAEMON_NOT_RUNNING,
+}
+
 /**
  * State of the Xposed module management flow.
  *
@@ -49,6 +64,7 @@ data class ModulesState(
     val modules: List<XposedModule> = emptyList(),
     /** Whether the Vector CLI is reachable; `null` = not checked yet (root inactive). */
     val vectorAvailable: Boolean? = null,
+    val vectorState: VectorState = VectorState.UNKNOWN,
     val vectorVersion: String? = null,
     /** Installed apps offered by the scope editor (labels resolved via PackageManager). */
     val availableScopes: List<ScopeAppOption> = emptyList(),

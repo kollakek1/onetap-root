@@ -158,6 +158,8 @@ data class RootUiState(
     val settings: AppSettings = AppSettings(),
     /** Xposed modules detected on the device and their "connect to system" flow state. */
     val modules: ModulesState = ModulesState(),
+    /** KernelSU root grants for installed apps. */
+    val rootAccess: RootAccessState = RootAccessState(),
 ) {
     val isRunning: Boolean
         get() = status == RootStatus.RUNNING

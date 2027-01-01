@@ -259,6 +259,7 @@
     <string name="ot_modules_root_inactive">Нужен root</string>
     <string name="ot_modules_root_inactive_desc">Запустите One Tap Root на вкладке «Главная», чтобы управлять модулями и scope в Vector.</string>
     <string name="ot_modules_vector_missing_desc">CLI Vector не найден в /data/adb/modules/zygisk_vector.</string>
+    <string name="ot_modules_vector_daemon_missing_desc">Демон Vector не запущен (connection refused). Мягкая перезагрузка запустит его, root сохранится.</string>
     <string name="ot_modules_enabled_in_vector">Включён в Vector</string>
     <string name="ot_modules_disabled_in_vector">Выключен в Vector</string>
     <string name="ot_modules_scopes_summary">Scope: %1$d · запрошено %2$d</string>
@@ -285,4 +286,22 @@
     <string name="ot_modules_scope_no_results">Ничего не найдено</string>
     <string name="ot_modules_action_failed">Ошибка: %1$s</string>
     <string name="ot_modules_root_needed_action">Для этого действия нужен root.</string>
+
+    <!-- App root access -->
+    <string name="ot_root_access_title">Root-доступ приложений</string>
+    <string name="ot_root_access_desc">Выдавать KernelSU root установленным приложениям (например, ZeroXware/OriginRE, LiquidVivo). Встроенный KernelSU Manager устанавливается автоматически, чтобы ядро могло разрешать выдачу.</string>
+    <string name="ot_root_access_manager_title">KernelSU Manager</string>
+    <string name="ot_root_access_manager_installed">Установлен · %1$s</string>
+    <string name="ot_root_access_manager_missing">Не установлен</string>
+    <string name="ot_root_access_manager_install">Установить KernelSU Manager</string>
+    <string name="ot_root_access_manager_installing">Устанавливаю…</string>
+    <string name="ot_root_access_manager_needed">Установите встроенный официальный KernelSU Manager один раз — ядро разрешает менять root-доступ только приложению-менеджеру.</string>
+    <string name="ot_root_access_root_required">Сначала выполните One Tap Root — root нужен, чтобы менять root-доступ.</string>
+    <string name="ot_root_access_unavailable">KernelSU Manager ещё не назначен менеджером. Сделайте мягкую перезагрузку или перезапустите One Tap Root.</string>
+    <string name="ot_root_access_search">Поиск по приложению или пакету</string>
+    <string name="ot_root_access_granted_count">Root выдан: %1$d</string>
+    <string name="ot_root_access_badge_xposed">Xposed</string>
+    <string name="ot_root_access_granted_badge">root выдан</string>
+    <string name="ot_root_access_empty">Приложения не найдены</string>
+    <string name="ot_root_access_error">Ошибка: %1$s</string>
 </resources>

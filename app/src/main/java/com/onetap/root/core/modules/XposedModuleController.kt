@@ -2,6 +2,7 @@ package com.onetap.root.core.modules
 
 import com.onetap.root.core.model.LogLevel
 import com.onetap.root.core.model.ScopeAppOption
+import com.onetap.root.core.model.VectorState
 import com.onetap.root.core.model.XposedModule
 
 /** Result of scanning installed modules, available apps and (when root is active) Vector state. */
@@ -10,6 +11,7 @@ data class XposedModuleScan(
     val vectorAvailable: Boolean?,
     val vectorVersion: String? = null,
     val availableScopes: List<ScopeAppOption> = emptyList(),
+    val vectorState: VectorState = VectorState.UNKNOWN,
 )
 
 /** Result of enabling modules in Vector, adding scopes and requesting a clean soft reboot. */

@@ -75,11 +75,12 @@ fun ScopeEditorDialog(
     }
 
     fun labelFor(pkg: String): String = when {
-        pkg == "android" -> strings.modulesScopeSystemFramework
+        pkg == "system" -> strings.modulesScopeSystemFramework
         else -> installedByPackage[pkg]?.label ?: pkg
     }
 
-    fun isInstalled(pkg: String): Boolean = pkg == "android" || installedByPackage.containsKey(pkg)
+    fun isInstalled(pkg: String): Boolean =
+        pkg == "system" || pkg == "android" || installedByPackage.containsKey(pkg)
 
     fun matches(pkg: String, label: String): Boolean {
         val q = query.trim()
@@ -95,15 +96,15 @@ fun ScopeEditorDialog(
         emptyList()
     } else {
         buildList {
-            if ("android" !in requestedSet) {
+            if ("system" !in requestedSet) {
                 val systemLabel = strings.modulesScopeSystemFramework
-                if (matches("android", systemLabel)) {
-                    add(ScopeAppUi("android", systemLabel, installed = true))
+                if (matches("system", systemLabel)) {
+                    add(ScopeAppUi("system", systemLabel, installed = true))
                 }
             }
             availableScopes.forEach { app ->
-                if (app.packageName !in requestedSet && app.packageName != "android" &&
-                    matches(app.packageName, app.label)
+                if (app.packageName !in requestedSet && app.packageName != "system" &&
+                    app.packageName != "android" && matches(app.packageName, app.label)
                 ) {
                     add(app)
                 }
@@ -118,7 +119,7 @@ fun ScopeEditorDialog(
     fun buildOrderedSelection(): List<String> {
         val ordered = ArrayList<String>()
         requested.forEach { if (it in selected) ordered.add(it) }
-        if ("android" in selected && "android" !in requestedSet && "android" !in ordered) ordered.add("android")
+        if ("system" in selected && "system" !in requestedSet && "system" !in ordered) ordered.add("system")
         availableScopes.forEach { app ->
             if (app.packageName in selected && app.packageName !in ordered) ordered.add(app.packageName)
         }
@@ -326,8 +327,8 @@ private fun ScopeRow(
 private val previewModule = XposedModuleUi(
     packageName = "io.github.doctor1911.originhooks",
     displayName = "OriginHooks",
-    requestedScopes = listOf("android", "com.android.systemui", "com.bbk.launcher2", "com.vivo.aod"),
-    assignedScopes = listOf("android", "com.android.systemui"),
+    requestedScopes = listOf("system", "com.android.systemui", "com.bbk.launcher2", "com.vivo.aod"),
+    assignedScopes = listOf("system", "com.android.systemui"),
 )
 
 private val previewApps = listOf(

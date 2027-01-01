@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.onetap.root.core.data.DeviceInfoProvider
 import com.onetap.root.core.data.InMemorySettingsStore
 import com.onetap.root.core.data.ReadyShizukuStatusProvider
+import com.onetap.root.core.data.RootSessionStore
 import com.onetap.root.core.data.SettingsStore
 import com.onetap.root.core.data.ShizukuStatusProvider
 import com.onetap.root.core.engine.RootEngine
@@ -16,6 +17,9 @@ import com.onetap.root.core.model.LogLevel
 import com.onetap.root.core.model.LogLine
 import com.onetap.root.core.model.ModulesPhase
 import com.onetap.root.core.model.ModulesState
+import com.onetap.root.core.model.RootAccessApp
+import com.onetap.root.core.model.RootAccessPhase
+import com.onetap.root.core.model.RootAccessState
 import com.onetap.root.core.model.RootError
 import com.onetap.root.core.model.RootErrorCode
 import com.onetap.root.core.model.RootStage
@@ -26,6 +30,7 @@ import com.onetap.root.core.model.ShizukuStage
 import com.onetap.root.core.model.ShizukuState
 import com.onetap.root.core.model.ThemeMode
 import com.onetap.root.core.modules.ModuleActionResult
+import com.onetap.root.core.modules.RootGrantController
 import com.onetap.root.core.modules.XposedModuleController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +63,8 @@ class RootViewModel internal constructor(
     private val scopeOverride: CoroutineScope?,
     private val shizukuStatusProvider: ShizukuStatusProvider = ReadyShizukuStatusProvider,
     private val moduleController: XposedModuleController? = null,
+    private val rootSessionStore: RootSessionStore? = null,
+    private val rootGrantController: RootGrantController? = null,
     private val clock: () -> Long,
 ) : ViewModel() {
 
@@ -67,6 +74,8 @@ class RootViewModel internal constructor(
         deviceInfoProvider: DeviceInfoProvider,
         settingsStore: SettingsStore = InMemorySettingsStore(),
         moduleController: XposedModuleController? = null,
+        rootSessionStore: RootSessionStore? = null,
+        rootGrantController: RootGrantController? = null,
     ) : this(
         engine,
         deviceInfoProvider,
@@ -74,6 +83,8 @@ class RootViewModel internal constructor(
         null,
         ReadyShizukuStatusProvider,
         moduleController,
+        rootSessionStore,
+        rootGrantController,
         System::currentTimeMillis,
     )
 
@@ -93,6 +104,9 @@ class RootViewModel internal constructor(
     private var modulesConnectJob: Job? = null
     private var modulesActionJob: Job? = null
     private var modulesToken: Long = 0
+    private var rootAccessJob: Job? = null
+    private var rootAccessActionJob: Job? = null
+    private var rootAccessToken: Long = 0
 
     /**
      * Re-reads the device snapshot (properties, kernel, SELinux, root state) in the
@@ -109,7 +123,20 @@ class RootViewModel internal constructor(
             } catch (t: Throwable) {
                 null
             }
-            _state.update { st -> st.copy(device = info ?: st.device, deviceLoading = false) }
+            _state.update { st ->
+                // Temporary root lives until the kernel reboots, so a root session already
+                // observed in this process or marked for the current boot_id must never be
+                // downgraded by a transient probe failure.
+                val bootId = rootSessionStore?.readBootId()
+                val markedForBoot = rootSessionStore?.isMarkedForBoot(bootId) == true
+                val rootActive = info?.rootActive == true || st.isRootActive || markedForBoot
+                val device = (info ?: st.device)?.copy(rootActive = rootActive)
+                st.copy(device = device, deviceLoading = false)
+            }
+            // Rescan modules and app root grants after the device snapshot is up to date so the
+            // managers know whether root is active and can reach Vector/KernelSU.
+            refreshModules()
+            refreshRootAccess()
         }
     }
 
@@ -241,6 +268,11 @@ class RootViewModel internal constructor(
         modulesActionJob?.cancel()
         modulesActionJob = null
         modulesToken++
+        rootAccessJob?.cancel()
+        rootAccessJob = null
+        rootAccessActionJob?.cancel()
+        rootAccessActionJob = null
+        rootAccessToken++
         _state.update { st ->
             st.copy(
                 status = RootStatus.IDLE,
@@ -490,9 +522,140 @@ class RootViewModel internal constructor(
     }
 
     /**
+     * Rescans installed apps and their KernelSU root grants. Without active root only the app list
+     * and manager installation state are reported; with root the helper snapshot fills grants.
+     */
+    fun refreshRootAccess() {
+        val controller = rootGrantController ?: return
+        if (_state.value.rootAccess.isBusy) return
+        rootAccessJob?.cancel()
+        val token = rootAccessToken
+        rootAccessJob = scope.launch {
+            val rootActive = _state.value.isRootActive
+            _state.update { st ->
+                st.copy(rootAccess = st.rootAccess.copy(phase = RootAccessPhase.LOADING, error = null))
+            }
+            val scan = try {
+                controller.scan(rootActive)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                if (token == rootAccessToken) {
+                    _state.update { st ->
+                        st.copy(
+                            rootAccess = st.rootAccess.copy(
+                                phase = RootAccessPhase.ERROR,
+                                error = "Root access scan failed: ${t.message ?: t.javaClass.simpleName}",
+                            ),
+                        )
+                    }
+                }
+                return@launch
+            }
+            if (token != rootAccessToken) return@launch
+            _state.update { st ->
+                st.copy(
+                    rootAccess = RootAccessState(
+                        phase = RootAccessPhase.READY,
+                        apps = scan.apps,
+                        managerInstalled = scan.managerInstalled,
+                        managerVersion = scan.managerVersion,
+                        available = scan.available,
+                        error = scan.error,
+                    ),
+                )
+            }
+        }
+    }
+
+    /** Grants or revokes KernelSU root for one installed app. */
+    fun setAppRootAccess(packageName: String, uid: Int, granted: Boolean) {
+        val controller = rootGrantController ?: return
+        val snapshot = _state.value
+        if (!snapshot.isRootActive) {
+            appendLog(LogLevel.WARN, "Root is not active: run One Tap Root before changing app root grants.")
+            return
+        }
+        if (snapshot.rootAccess.isBusy) return
+        rootAccessJob?.cancel()
+        val token = ++rootAccessToken
+        _state.update { st ->
+            st.copy(rootAccess = st.rootAccess.copy(busyPackage = packageName, error = null))
+        }
+        rootAccessActionJob = scope.launch {
+            val result = try {
+                controller.setGranted(packageName, uid, granted)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                ModuleActionResult(false, t.message ?: t.javaClass.simpleName)
+            }
+            if (token != rootAccessToken) return@launch
+            if (result.success) {
+                appendLog(LogLevel.INFO, "${if (granted) "Granted root to" else "Revoked root from"} $packageName")
+                _state.update { st ->
+                    st.copy(
+                        rootAccess = st.rootAccess.copy(
+                            busyPackage = null,
+                            error = null,
+                            apps = st.rootAccess.apps.map { app ->
+                                if (app.uid == uid) app.copy(granted = granted) else app
+                            },
+                        ),
+                    )
+                }
+            } else {
+                val message = result.message?.takeIf { it.isNotBlank() } ?: "KernelSU rejected the change"
+                appendLog(LogLevel.WARN, "Root access change failed for $packageName: $message")
+                _state.update { st ->
+                    st.copy(rootAccess = st.rootAccess.copy(busyPackage = null, error = message))
+                }
+            }
+        }
+    }
+
+    /** Installs the bundled official KernelSU Manager APK so the kernel can crown it. */
+    fun installKernelSuManager() {
+        val controller = rootGrantController ?: return
+        val snapshot = _state.value
+        if (!snapshot.isRootActive) {
+            appendLog(LogLevel.WARN, "Root is not active: run One Tap Root before installing KernelSU Manager.")
+            return
+        }
+        if (snapshot.rootAccess.isBusy) return
+        rootAccessJob?.cancel()
+        val token = ++rootAccessToken
+        appendLog(LogLevel.INFO, "Installing bundled KernelSU Manager…")
+        _state.update { st ->
+            st.copy(rootAccess = st.rootAccess.copy(installingManager = true, error = null))
+        }
+        rootAccessActionJob = scope.launch {
+            val result = try {
+                controller.installManager()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                ModuleActionResult(false, t.message ?: t.javaClass.simpleName)
+            }
+            if (token != rootAccessToken) return@launch
+            if (result.success) {
+                appendLog(LogLevel.SUCCESS, "KernelSU Manager installed")
+                _state.update { st -> st.copy(rootAccess = st.rootAccess.copy(installingManager = false)) }
+                refreshRootAccess()
+            } else {
+                val message = result.message?.takeIf { it.isNotBlank() } ?: "KernelSU Manager install failed"
+                appendLog(LogLevel.WARN, "KernelSU Manager install failed: $message")
+                _state.update { st ->
+                    st.copy(rootAccess = st.rootAccess.copy(installingManager = false, error = message))
+                }
+            }
+        }
+    }
+
+    /**
      * One-tap "connect modules to system": enables every installed module in Vector, adds the
-     * scopes it requests and requests a clean userspace soft reboot (root + `ro.*` props survive).
-     * Feature switches inside the modules are never touched.
+     * scopes it requests, grants KernelSU root to module apps, and requests a clean userspace soft
+     * reboot (root + `ro.*` props survive). Feature switches inside the modules are never touched.
      */
     fun connectModules() {
         val controller = moduleController ?: return
@@ -509,7 +672,7 @@ class RootViewModel internal constructor(
         modulesRefreshJob?.cancel()
         modulesConnectJob?.cancel()
         val token = ++modulesToken
-        appendLog(LogLevel.INFO, "Connecting Xposed modules to system (Vector enable + scopes + clean soft reboot)…")
+        appendLog(LogLevel.INFO, "Connecting Xposed modules to system (Vector enable + scopes + app root + clean soft reboot)…")
         _state.update { st ->
             st.copy(
                 modules = st.modules.copy(
@@ -524,25 +687,60 @@ class RootViewModel internal constructor(
         }
         modulesConnectJob = scope.launch {
             try {
-                val result = controller.connect(softReboot = true) { level, text -> appendLog(level, text) }
+                val result = controller.connect(softReboot = false) { level, text -> appendLog(level, text) }
                 if (token != modulesToken) return@launch
-                result.failures.forEach { appendLog(LogLevel.WARN, it) }
+                val failures = result.failures.toMutableList()
+                val modulePackages = _state.value.modules.modules.map { it.packageName }
+                val grantController = rootGrantController
+                if (grantController != null && modulePackages.isNotEmpty()) {
+                    val granted = try {
+                        grantController.grantPackages(modulePackages) { level, text -> appendLog(level, text) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        appendLog(LogLevel.WARN, "Root grant step failed: ${t.message ?: t.javaClass.simpleName}")
+                        emptyList()
+                    }
+                    if (granted.isNotEmpty()) {
+                        appendLog(LogLevel.INFO, "Root access granted to ${granted.size} module app(s)")
+                    }
+                }
+                var rebootRequested = false
+                if (result.appliedModules > 0) {
+                    appendLog(LogLevel.INFO, "Clean soft reboot to inject modules into system processes…")
+                    rebootRequested = try {
+                        controller.softReboot()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        appendLog(LogLevel.WARN, "Soft reboot failed: ${t.message ?: t.javaClass.simpleName}")
+                        false
+                    }
+                    if (rebootRequested) {
+                        appendLog(LogLevel.SUCCESS, "Soft reboot requested (temporary root is preserved)")
+                    } else {
+                        failures.add("Soft reboot failed")
+                        appendLog(LogLevel.WARN, "Soft reboot failed")
+                    }
+                }
+                if (token != modulesToken) return@launch
+                failures.forEach { appendLog(LogLevel.WARN, it) }
                 _state.update { st ->
                     st.copy(
                         modules = st.modules.copy(
-                            phase = if (result.failures.isEmpty()) ModulesPhase.DONE else ModulesPhase.ERROR,
+                            phase = if (failures.isEmpty()) ModulesPhase.DONE else ModulesPhase.ERROR,
                             appliedModules = result.appliedModules,
                             addedScopes = result.addedScopes,
-                            rebootRequested = result.rebootRequested,
-                            pendingReboot = result.appliedModules > 0 && !result.rebootRequested,
-                            error = result.failures.takeIf { it.isNotEmpty() }?.joinToString("; "),
+                            rebootRequested = rebootRequested,
+                            pendingReboot = result.appliedModules > 0 && !rebootRequested,
+                            error = failures.takeIf { it.isNotEmpty() }?.joinToString("; "),
                         ),
                     )
                 }
                 appendLog(
-                    if (result.failures.isEmpty()) LogLevel.SUCCESS else LogLevel.WARN,
+                    if (failures.isEmpty()) LogLevel.SUCCESS else LogLevel.WARN,
                     "Modules connected: ${result.appliedModules}, scopes added: ${result.addedScopes}" +
-                        if (result.rebootRequested) ", soft reboot requested" else "",
+                        if (rebootRequested) ", soft reboot requested" else "",
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -615,8 +813,8 @@ class RootViewModel internal constructor(
                     LogLevel.SUCCESS,
                     "Root active (temporary until reboot)" + if (idLine != null) ": $idLine" else "",
                 )
+                rootSessionStore?.readBootId()?.let { rootSessionStore.markRootActive(it) }
                 refreshDevice()
-                refreshModules()
             }
             is RootRunResult.Failure -> {
                 val error = result.error

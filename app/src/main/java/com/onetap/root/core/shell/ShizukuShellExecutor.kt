@@ -3,6 +3,7 @@ package com.onetap.root.core.shell
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -58,8 +59,15 @@ class ShizukuShellExecutor(
 
     override suspend fun isRootActive(): Boolean {
         if (!transport.isBinderAlive) return false
-        val result = exec(ROOT_CHECK_COMMAND, ROOT_CHECK_TIMEOUT_MS)
-        return result.isSuccess && RootIdentity.isRootIdOutput(result.output)
+        // Two attempts: right after the exploit stage the freshly loaded KernelSU may be slow to
+        // answer the first `su -c id`, and a single timeout must not make the app "forget" root.
+        repeat(2) { attempt ->
+            val result = exec(ROOT_CHECK_COMMAND, ROOT_CHECK_TIMEOUT_MS)
+            if (result.isSuccess && RootIdentity.isRootIdOutput(result.output)) return true
+            if (result.isUnavailable) return false
+            if (attempt == 0) delay(300)
+        }
+        return false
     }
 
     override suspend fun readDeviceProps(): Map<String, String> {
@@ -192,7 +200,7 @@ class ShizukuShellExecutor(
         const val ROOT_CHECK_COMMAND =
             "(su -c id 2>/dev/null || /system/bin/su -c id 2>/dev/null || /data/adb/ksu/bin/su -c id 2>/dev/null) 2>/dev/null"
 
-        private const val ROOT_CHECK_TIMEOUT_MS = 8_000L
+        private const val ROOT_CHECK_TIMEOUT_MS = 12_000L
         private const val READ_TIMEOUT_MS = 8_000L
         private const val PROPS_TIMEOUT_MS = 10_000L
         private const val WRITE_TIMEOUT_MS = 60_000L

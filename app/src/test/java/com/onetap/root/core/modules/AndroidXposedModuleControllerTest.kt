@@ -37,9 +37,15 @@ class AndroidXposedModuleControllerTest {
         requestedScopes = listOf("android", "com.android.systemui", "com.bbk.launcher2"),
     )
 
+    private fun cli(shell: FakeShellExecutor): VectorModuleCli =
+        VectorModuleCli(shell, pollAttempts = 1, pollIntervalMs = 0)
+
     private fun FakeShellExecutor.vectorAvailableRule() {
         onCommand({ it.contains("-x ") && it.contains("zygisk_vector/cli") }) {
             ShellResult.ok(VectorModuleCli.MARKER_AVAILABLE + "\n")
+        }
+        onCommandContaining(" status") {
+            ShellResult.ok("Framework Version: 2.2\nAPI Version: 102\nEnabled Modules: 1\n")
         }
     }
 
@@ -53,7 +59,7 @@ class AndroidXposedModuleControllerTest {
         val shell = FakeShellExecutor()
         val controller = AndroidXposedModuleController(
             catalog = FakeCatalog(listOf(originHooks, liquidVivo)),
-            cli = VectorModuleCli(shell),
+            cli = cli(shell),
         )
         val scan = controller.scan(rootActive = false)
         assertEquals(2, scan.modules.size)
@@ -66,10 +72,52 @@ class AndroidXposedModuleControllerTest {
     fun `scan reports vector missing when cli is unavailable`() = runBlocking {
         val shell = FakeShellExecutor()
         shell.onCommand({ it.contains("-x ") && it.contains("zygisk_vector/cli") }) { ShellResult.ok("") }
-        val controller = AndroidXposedModuleController(FakeCatalog(listOf(originHooks)), VectorModuleCli(shell))
+        val controller = AndroidXposedModuleController(FakeCatalog(listOf(originHooks)), cli(shell))
         val scan = controller.scan(rootActive = true)
         assertEquals(false, scan.vectorAvailable)
+        assertEquals(com.onetap.root.core.model.VectorState.CLI_MISSING, scan.vectorState)
         assertNull(scan.modules.single().enabledInVector)
+    }
+
+    @Test
+    fun `scan starts Vector daemon through service script when connection refused`() = runBlocking {
+        val shell = FakeShellExecutor()
+        shell.rootActive = true
+        shell.onCommand({ it.contains("-x ") && it.contains("zygisk_vector/cli") }) {
+            ShellResult.ok(VectorModuleCli.MARKER_AVAILABLE + "\n")
+        }
+        var started = false
+        shell.onCommandContaining("service.sh") {
+            started = true
+            ShellResult.ok("")
+        }
+        shell.onCommandContaining(" status") {
+            if (started) ShellResult.ok("Framework Version: 2.2\nAPI Version: 102\nEnabled Modules: 0\n")
+            else ShellResult.failed("Error: Connection refused", 1)
+        }
+        shell.onCommandContaining("modules ls") { ShellResult.ok("PACKAGE UID STATUS\n----\n") }
+        shell.onCommandContaining("scope ls") { ShellResult.ok("APP_PACKAGE USER_ID\n----\n") }
+        val controller = AndroidXposedModuleController(FakeCatalog(listOf(originHooks)), cli(shell))
+        val scan = controller.scan(rootActive = true)
+        assertTrue(started)
+        assertTrue(scan.vectorAvailable == true)
+        assertEquals(com.onetap.root.core.model.VectorState.READY, scan.vectorState)
+        assertEquals("2.2 · API 102", scan.vectorVersion)
+        assertTrue(shell.commands.any { it.contains("setsid sh") && it.contains("service.sh") })
+    }
+
+    @Test
+    fun `scan reports daemon not running when service script cannot start it`() = runBlocking {
+        val shell = FakeShellExecutor()
+        shell.rootActive = true
+        shell.onCommand({ it.contains("-x ") && it.contains("zygisk_vector/cli") }) {
+            ShellResult.ok(VectorModuleCli.MARKER_AVAILABLE + "\n")
+        }
+        shell.onCommandContaining(" status") { ShellResult.failed("Error: Connection refused", 1) }
+        val controller = AndroidXposedModuleController(FakeCatalog(listOf(originHooks)), cli(shell))
+        val scan = controller.scan(rootActive = true)
+        assertEquals(false, scan.vectorAvailable)
+        assertEquals(com.onetap.root.core.model.VectorState.DAEMON_NOT_RUNNING, scan.vectorState)
     }
 
     @Test
@@ -90,7 +138,7 @@ class AndroidXposedModuleControllerTest {
         }
         val controller = AndroidXposedModuleController(
             FakeCatalog(listOf(originHooks, liquidVivo)),
-            VectorModuleCli(shell),
+            cli(shell),
         )
         val scan = controller.scan(rootActive = true)
         assertEquals(true, scan.vectorAvailable)
@@ -125,7 +173,7 @@ class AndroidXposedModuleControllerTest {
         val logs = ArrayList<Pair<LogLevel, String>>()
         val controller = AndroidXposedModuleController(
             FakeCatalog(listOf(originHooks, liquidVivo)),
-            VectorModuleCli(shell),
+            cli(shell),
         )
         val result = controller.connect(softReboot = true) { level, text -> logs.add(level to text) }
 
@@ -158,7 +206,7 @@ class AndroidXposedModuleControllerTest {
         shell.onCommandContaining("soft-reboot") { ShellResult.failed("no", 1) }
         val controller = AndroidXposedModuleController(
             FakeCatalog(listOf(originHooks, liquidVivo)),
-            VectorModuleCli(shell),
+            cli(shell),
         )
         val result = controller.connect(softReboot = false)
         assertEquals(1, result.appliedModules)
@@ -176,7 +224,7 @@ class AndroidXposedModuleControllerTest {
         shell.onCommandContaining("modules ls") { ShellResult.ok("PACKAGE UID STATUS\n----\n") }
         shell.onCommandContaining("scope ls") { ShellResult.ok("APP_PACKAGE USER_ID\n----\n") }
         val apps = listOf(ScopeAppOption("com.android.systemui", "System UI"))
-        val controller = AndroidXposedModuleController(FakeCatalog(listOf(originHooks), apps), VectorModuleCli(shell))
+        val controller = AndroidXposedModuleController(FakeCatalog(listOf(originHooks), apps), cli(shell))
         val scan = controller.scan(rootActive = true)
         assertEquals("2.2 · API 102", scan.vectorVersion)
         assertEquals(apps, scan.availableScopes)
@@ -187,7 +235,7 @@ class AndroidXposedModuleControllerTest {
         val shell = availableShell()
         shell.onCommandContaining("modules disable") { ShellResult.ok("Disabled: [com.LiquidVivo]\nFailed: []\n") }
         shell.onCommandContaining("modules enable") { ShellResult.ok("Enabled: []\nFailed: [com.LiquidVivo]\n") }
-        val controller = AndroidXposedModuleController(FakeCatalog(emptyList()), VectorModuleCli(shell))
+        val controller = AndroidXposedModuleController(FakeCatalog(emptyList()), cli(shell))
 
         val disable = controller.setModuleEnabled("com.LiquidVivo", false)
         assertTrue(disable.success)
@@ -203,7 +251,7 @@ class AndroidXposedModuleControllerTest {
     fun `setModuleScopes overwrites scope and reports cli error`() = runBlocking {
         val shell = availableShell()
         shell.onCommandContaining("scope set") { ShellResult.ok("Successfully overwrote scope for com.LiquidVivo (2 apps).\n") }
-        val controller = AndroidXposedModuleController(FakeCatalog(emptyList()), VectorModuleCli(shell))
+        val controller = AndroidXposedModuleController(FakeCatalog(emptyList()), cli(shell))
 
         val ok = controller.setModuleScopes("com.LiquidVivo", listOf("android", "com.android.systemui"))
         assertTrue(ok.success)
@@ -224,20 +272,20 @@ class AndroidXposedModuleControllerTest {
     fun `softReboot returns controller reboot flag`() = runBlocking {
         val shell = availableShell()
         shell.onCommandContaining("soft-reboot") { ShellResult.failed(VectorModuleCli.MARKER_SOFT_REBOOT + "\n", 1) }
-        val controller = AndroidXposedModuleController(FakeCatalog(emptyList()), VectorModuleCli(shell))
+        val controller = AndroidXposedModuleController(FakeCatalog(emptyList()), cli(shell))
         assertTrue(controller.softReboot())
     }
 
     @Test
     fun `connect without modules or vector fails cleanly`() = runBlocking {
-        val noModules = AndroidXposedModuleController(FakeCatalog(emptyList()), VectorModuleCli(FakeShellExecutor()))
+        val noModules = AndroidXposedModuleController(FakeCatalog(emptyList()), cli(FakeShellExecutor()))
         val r1 = noModules.connect()
         assertEquals(0, r1.appliedModules)
         assertTrue(r1.failures.single().contains("No supported Xposed modules"))
 
         val shell = FakeShellExecutor()
         shell.onCommand({ it.contains("-x ") && it.contains("zygisk_vector/cli") }) { ShellResult.ok("") }
-        val noVector = AndroidXposedModuleController(FakeCatalog(listOf(originHooks)), VectorModuleCli(shell))
+        val noVector = AndroidXposedModuleController(FakeCatalog(listOf(originHooks)), cli(shell))
         val r2 = noVector.connect()
         assertTrue(r2.failures.single().contains("Vector CLI not found"))
         assertFalse(r2.rebootRequested)

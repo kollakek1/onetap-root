@@ -260,6 +260,7 @@
     <string name="ot_modules_root_inactive">Root required</string>
     <string name="ot_modules_root_inactive_desc">Run One Tap Root on the Home tab to manage Vector modules and scopes.</string>
     <string name="ot_modules_vector_missing_desc">Vector CLI was not found at /data/adb/modules/zygisk_vector.</string>
+    <string name="ot_modules_vector_daemon_missing_desc">Vector daemon is not running (connection refused). Soft reboot starts it and keeps root active.</string>
     <string name="ot_modules_enabled_in_vector">Enabled in Vector</string>
     <string name="ot_modules_disabled_in_vector">Disabled in Vector</string>
     <string name="ot_modules_scopes_summary">Scopes: %1$d · requested %2$d</string>
@@ -286,4 +287,22 @@
     <string name="ot_modules_scope_no_results">Nothing found</string>
     <string name="ot_modules_action_failed">Action failed: %1$s</string>
     <string name="ot_modules_root_needed_action">Root is required for this action.</string>
+
+    <!-- App root access -->
+    <string name="ot_root_access_title">App root access</string>
+    <string name="ot_root_access_desc">Grant KernelSU root to installed apps (for example ZeroXware/OriginRE, LiquidVivo). The bundled KernelSU Manager is installed automatically so the kernel can authorize grants.</string>
+    <string name="ot_root_access_manager_title">KernelSU Manager</string>
+    <string name="ot_root_access_manager_installed">Installed · %1$s</string>
+    <string name="ot_root_access_manager_missing">Not installed</string>
+    <string name="ot_root_access_manager_install">Install KernelSU Manager</string>
+    <string name="ot_root_access_manager_installing">Installing…</string>
+    <string name="ot_root_access_manager_needed">Install the bundled official KernelSU Manager once — the kernel only lets its crowned manager app change root grants.</string>
+    <string name="ot_root_access_root_required">Run One Tap Root first — root is required to change app grants.</string>
+    <string name="ot_root_access_unavailable">KernelSU Manager is not crowned yet. Soft reboot Android or re-run One Tap Root.</string>
+    <string name="ot_root_access_search">Search apps or packages</string>
+    <string name="ot_root_access_granted_count">Root granted: %1$d</string>
+    <string name="ot_root_access_badge_xposed">Xposed</string>
+    <string name="ot_root_access_granted_badge">root granted</string>
+    <string name="ot_root_access_empty">No apps found</string>
+    <string name="ot_root_access_error">Error: %1$s</string>
 </resources>

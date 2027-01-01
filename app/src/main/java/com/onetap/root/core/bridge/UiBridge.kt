@@ -7,6 +7,8 @@ import com.onetap.root.core.model.DeviceInfo as CoreDeviceInfo
 import com.onetap.root.core.model.LogLevel as CoreLogLevel
 import com.onetap.root.core.model.ModulesPhase as CoreModulesPhase
 import com.onetap.root.core.model.ModulesState as CoreModulesState
+import com.onetap.root.core.model.RootAccessPhase as CoreRootAccessPhase
+import com.onetap.root.core.model.RootAccessState as CoreRootAccessState
 import com.onetap.root.core.model.RootStage as CoreStage
 import com.onetap.root.core.model.RootStatus
 import com.onetap.root.core.model.RootStepState as CoreStepState
@@ -15,6 +17,7 @@ import com.onetap.root.core.model.ShizukuStage as CoreShizukuStage
 import com.onetap.root.core.model.ShizukuState as CoreShizukuState
 import com.onetap.root.core.model.TargetSpec
 import com.onetap.root.core.model.ThemeMode as CoreThemeMode
+import com.onetap.root.core.model.VectorState as CoreVectorState
 import com.onetap.root.ui.model.AppLanguage as UiLanguage
 import com.onetap.root.ui.model.AppPreferences
 import com.onetap.root.ui.model.DeviceInfo as UiDeviceInfo
@@ -24,6 +27,9 @@ import com.onetap.root.ui.model.LogLevel as UiLogLevel
 import com.onetap.root.ui.model.ModulesUiPhase
 import com.onetap.root.ui.model.ModulesUiState as UiModulesState
 import com.onetap.root.ui.model.OneTapRootActions
+import com.onetap.root.ui.model.RootAccessAppUi
+import com.onetap.root.ui.model.RootAccessUiPhase
+import com.onetap.root.ui.model.RootAccessUiState
 import com.onetap.root.ui.model.RootOutcome as UiRootOutcome
 import com.onetap.root.ui.model.RootResult as UiRootResult
 import com.onetap.root.ui.model.RootRunStatus
@@ -36,6 +42,7 @@ import com.onetap.root.ui.model.ShizukuUiState
 import com.onetap.root.ui.model.StartBlockedReason
 import com.onetap.root.ui.model.StepStatus
 import com.onetap.root.ui.model.ThemeMode as UiThemeMode
+import com.onetap.root.ui.model.VectorUiState
 import com.onetap.root.ui.model.XposedModuleUi
 
 /**
@@ -105,6 +112,7 @@ object UiBridge {
             canCancel = state.isRunning,
             history = history,
             modules = mapModules(state.modules, state.isRootActive, state.isRunning),
+            rootAccess = mapRootAccess(state.rootAccess, state.isRootActive, state.isRunning),
         )
     }
 
@@ -141,6 +149,9 @@ object UiBridge {
         onSetModuleEnabled = viewModel::setModuleEnabled,
         onSetModuleScopes = viewModel::setModuleScopes,
         onRebootAndroid = viewModel::rebootAndroid,
+        onRefreshRootAccess = viewModel::refreshRootAccess,
+        onSetAppRootAccess = viewModel::setAppRootAccess,
+        onInstallKsuManager = viewModel::installKernelSuManager,
     )
 
     // ---------------------------------------------------------------- enum conversions
@@ -239,7 +250,14 @@ object UiBridge {
         val vectorReady = state.vectorAvailable == true
         val canConnect = rootActive && !running && vectorReady &&
             state.modules.isNotEmpty() && !state.isBusy
-        val canReboot = rootActive && !running && vectorReady && !state.isBusy
+        // Soft reboot only needs root: it is also how the user starts a not-yet-running Vector daemon.
+        val canReboot = rootActive && !running && !state.isBusy
+        val vectorState = when (state.vectorState) {
+            CoreVectorState.UNKNOWN -> VectorUiState.UNKNOWN
+            CoreVectorState.READY -> VectorUiState.READY
+            CoreVectorState.CLI_MISSING -> VectorUiState.CLI_MISSING
+            CoreVectorState.DAEMON_NOT_RUNNING -> VectorUiState.DAEMON_NOT_RUNNING
+        }
         return UiModulesState(
             phase = phase,
             modules = state.modules.map { module ->
@@ -253,6 +271,7 @@ object UiBridge {
                 )
             },
             vectorAvailable = state.vectorAvailable,
+            vectorState = vectorState,
             vectorVersion = state.vectorVersion,
             availableScopes = state.availableScopes.map { app ->
                 ScopeAppUi(
@@ -272,6 +291,41 @@ object UiBridge {
             rebooting = state.rebooting,
             error = state.error,
             lastActionError = state.lastActionError,
+        )
+    }
+
+    private fun mapRootAccess(
+        state: CoreRootAccessState,
+        rootActive: Boolean,
+        running: Boolean,
+    ): RootAccessUiState {
+        val phase = when (state.phase) {
+            CoreRootAccessPhase.IDLE -> RootAccessUiPhase.IDLE
+            CoreRootAccessPhase.LOADING -> RootAccessUiPhase.LOADING
+            CoreRootAccessPhase.READY -> RootAccessUiPhase.READY
+            CoreRootAccessPhase.APPLYING -> RootAccessUiPhase.APPLYING
+            CoreRootAccessPhase.ERROR -> RootAccessUiPhase.ERROR
+        }
+        val busy = state.isBusy || running
+        return RootAccessUiState(
+            phase = phase,
+            apps = state.apps.map { app ->
+                RootAccessAppUi(
+                    packageName = app.packageName,
+                    label = app.label,
+                    uid = app.uid,
+                    granted = app.granted,
+                )
+            },
+            managerInstalled = state.managerInstalled,
+            managerVersion = state.managerVersion,
+            available = state.available,
+            busyPackage = state.busyPackage,
+            installingManager = state.installingManager,
+            error = state.error,
+            rootActive = rootActive,
+            canManage = rootActive && state.available && !busy,
+            canInstallManager = rootActive && !state.managerInstalled && !busy,
         )
     }
 

@@ -55,20 +55,89 @@ class VectorModuleCliTest {
     }
 
     @Test
-    fun `isAvailable probes the cli path through root shell`() = runBlocking {
+    fun `isBinaryPresent probes the cli path through root shell`() = runBlocking {
         val shell = FakeShellExecutor()
         shell.onCommand({ it.contains("-x ") && it.contains("zygisk_vector/cli") }) {
             ShellResult.ok(VectorModuleCli.MARKER_AVAILABLE + "\n")
         }
         val cli = VectorModuleCli(shell)
-        assertTrue(cli.isAvailable())
+        assertTrue(cli.isBinaryPresent())
         val command = shell.commands.last()
         assertTrue(command.startsWith("su -c "))
         assertTrue(command.contains("/data/adb/modules/zygisk_vector/cli"))
 
         val missing = FakeShellExecutor()
         missing.onCommand({ it.contains("-x ") && it.contains("zygisk_vector/cli") }) { ShellResult.ok("") }
-        assertFalse(VectorModuleCli(missing).isAvailable())
+        assertFalse(VectorModuleCli(missing).isBinaryPresent())
+    }
+
+    @Test
+    fun `probe distinguishes cli missing daemon down and ready`() = runBlocking {
+        val missing = FakeShellExecutor()
+        missing.onCommand({ it.contains("-x ") && it.contains("zygisk_vector/cli") }) { ShellResult.ok("") }
+        assertEquals(
+            com.onetap.root.core.model.VectorState.CLI_MISSING,
+            VectorModuleCli(missing, pollAttempts = 1, pollIntervalMs = 0).probe().state,
+        )
+
+        val down = FakeShellExecutor()
+        down.onCommand({ it.contains("-x ") && it.contains("zygisk_vector/cli") }) {
+            ShellResult.ok(VectorModuleCli.MARKER_AVAILABLE + "\n")
+        }
+        down.onCommandContaining(" status") { ShellResult.failed("Error: Connection refused", 1) }
+        val cli = VectorModuleCli(down, pollAttempts = 1, pollIntervalMs = 0)
+        assertEquals(com.onetap.root.core.model.VectorState.DAEMON_NOT_RUNNING, cli.probe().state)
+        assertFalse(cli.isAvailable())
+
+        down.onCommandContaining(" status") {
+            ShellResult.ok("Framework Version: 2.2\nAPI Version: 102\nEnabled Modules: 0\n")
+        }
+        assertEquals(com.onetap.root.core.model.VectorState.READY, cli.probe().state)
+        assertTrue(cli.isAvailable())
+    }
+
+    @Test
+    fun `ensureReady starts service script and waits for daemon status`() = runBlocking {
+        val shell = FakeShellExecutor()
+        shell.onCommand({ it.contains("-x ") && it.contains("zygisk_vector/cli") }) {
+            ShellResult.ok(VectorModuleCli.MARKER_AVAILABLE + "\n")
+        }
+        var started = false
+        shell.onCommandContaining("service.sh") {
+            started = true
+            ShellResult.ok("")
+        }
+        shell.onCommandContaining(" status") {
+            if (started) ShellResult.ok("Framework Version: 2.2\nAPI Version: 102\nEnabled Modules: 0\n")
+            else ShellResult.failed("Error: Connection refused", 1)
+        }
+        val cli = VectorModuleCli(shell, pollAttempts = 1, pollIntervalMs = 0)
+        val probe = cli.ensureReady()
+        assertEquals(com.onetap.root.core.model.VectorState.READY, probe.state)
+        assertTrue(probe.status?.frameworkVersion == "2.2")
+        val serviceCommand = shell.commands.first { it.contains("service.sh") }
+        assertTrue(serviceCommand.contains("setsid sh"))
+        assertTrue(serviceCommand.contains("/data/adb/modules/zygisk_vector/service.sh"))
+    }
+
+    @Test
+    fun `ensureReady does not start daemon when cli is missing or already ready`() = runBlocking {
+        val missing = FakeShellExecutor()
+        missing.onCommand({ it.contains("-x ") && it.contains("zygisk_vector/cli") }) { ShellResult.ok("") }
+        val missingProbe = VectorModuleCli(missing, pollAttempts = 1, pollIntervalMs = 0).ensureReady()
+        assertEquals(com.onetap.root.core.model.VectorState.CLI_MISSING, missingProbe.state)
+        assertTrue(missing.commands.none { it.contains("service.sh") })
+
+        val ready = FakeShellExecutor()
+        ready.onCommand({ it.contains("-x ") && it.contains("zygisk_vector/cli") }) {
+            ShellResult.ok(VectorModuleCli.MARKER_AVAILABLE + "\n")
+        }
+        ready.onCommandContaining(" status") {
+            ShellResult.ok("Framework Version: 2.2\nAPI Version: 102\nEnabled Modules: 0\n")
+        }
+        val readyProbe = VectorModuleCli(ready, pollAttempts = 1, pollIntervalMs = 0).ensureReady()
+        assertEquals(com.onetap.root.core.model.VectorState.READY, readyProbe.state)
+        assertTrue(ready.commands.none { it.contains("service.sh") })
     }
 
     @Test

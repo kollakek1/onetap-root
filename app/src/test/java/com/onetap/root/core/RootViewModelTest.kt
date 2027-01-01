@@ -28,7 +28,11 @@ import com.onetap.root.core.model.ShizukuStage
 import com.onetap.root.core.model.ShizukuState
 import com.onetap.root.core.model.ThemeMode
 import com.onetap.root.core.model.XposedModule
+import com.onetap.root.core.model.RootAccessApp
+import com.onetap.root.core.model.RootAccessPhase
 import com.onetap.root.core.modules.ModuleActionResult
+import com.onetap.root.core.modules.RootAccessScan
+import com.onetap.root.core.modules.RootGrantController
 import com.onetap.root.core.modules.XposedModuleConnectResult
 import com.onetap.root.core.modules.XposedModuleController
 import com.onetap.root.core.modules.XposedModuleScan
@@ -675,13 +679,15 @@ class RootViewModelTest {
         controller: FakeModulesController,
         provider: DeviceInfoProvider = FakeDeviceInfoProvider(),
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        rootGrant: RootGrantController? = null,
     ): RootViewModel = RootViewModel(
         engine = ManualEngine(),
         deviceInfoProvider = provider,
         settingsStore = InMemorySettingsStore(),
         scopeOverride = scope,
-        clock = { 1_000L },
         moduleController = controller,
+        rootGrantController = rootGrant,
+        clock = { 1_000L },
     )
 
     @Test
@@ -736,7 +742,7 @@ class RootViewModelTest {
         awaitState(vm) { it.isRootActive }
         vm.refreshModules()
         awaitState(vm) { it.modules.phase == ModulesPhase.READY && it.modules.vectorAvailable == true }
-        assertEquals(listOf(true), controller.scanCalls)
+        assertTrue(controller.scanCalls.isNotEmpty() && controller.scanCalls.all { it })
 
         vm.connectModules()
         awaitState(vm) { it.modules.phase == ModulesPhase.DONE }
@@ -893,6 +899,141 @@ class RootViewModelTest {
         vm.connectModules()
         awaitState(vm) { it.modules.phase == ModulesPhase.ERROR }
         assertEquals("LiquidVivo: enable failed", vm.state.value.modules.error)
+        scope.cancel()
+    }
+
+    // ---------------------------------------------------------------- app root access
+
+    private class FakeRootGrantController(
+        var scanResult: RootAccessScan = RootAccessScan(
+            apps = listOf(
+                RootAccessApp("zrx.zeroxware.originRE", "ZeroXware", 10029, granted = false),
+                RootAccessApp("com.LiquidVivo", "LiquidVivo", 10154, granted = true),
+            ),
+            managerInstalled = true,
+            managerVersion = "v3.3.2",
+            available = true,
+        ),
+    ) : RootGrantController {
+        val scanRootArgs = ArrayList<Boolean>()
+        val setCalls = ArrayList<Triple<String, Int, Boolean>>()
+        val grantPackagesCalls = ArrayList<List<String>>()
+        var installCalls = AtomicInteger(0)
+        var setResult: ModuleActionResult = ModuleActionResult(true)
+        var installResult: ModuleActionResult = ModuleActionResult(true)
+
+        override suspend fun scan(rootActive: Boolean): RootAccessScan {
+            scanRootArgs.add(rootActive)
+            return scanResult
+        }
+
+        override suspend fun setGranted(packageName: String, uid: Int, granted: Boolean): ModuleActionResult {
+            setCalls.add(Triple(packageName, uid, granted))
+            return setResult
+        }
+
+        override suspend fun grantPackages(
+            packages: List<String>,
+            onLog: (LogLevel, String) -> Unit,
+        ): List<String> {
+            grantPackagesCalls.add(packages)
+            onLog(LogLevel.SUCCESS, "Root granted: ${packages.joinToString()}")
+            return packages
+        }
+
+        override suspend fun installManager(): ModuleActionResult {
+            installCalls.incrementAndGet()
+            return installResult
+        }
+    }
+
+    @Test
+    fun `refreshDevice loads root access apps and grants`() {
+        val modules = FakeModulesController()
+        val rootGrant = FakeRootGrantController()
+        val provider = FakeDeviceInfoProvider(FakeDeviceInfoProvider().info.copy(rootActive = true))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = modulesViewModel(modules, provider, scope, rootGrant)
+
+        vm.refreshDevice()
+        awaitState(vm) { it.rootAccess.phase == RootAccessPhase.READY && it.rootAccess.apps.isNotEmpty() }
+        val access = vm.state.value.rootAccess
+        assertEquals(listOf(true), rootGrant.scanRootArgs)
+        assertTrue(access.available)
+        assertTrue(access.managerInstalled)
+        assertEquals("v3.3.2", access.managerVersion)
+        assertEquals(1, access.grantedCount)
+        scope.cancel()
+    }
+
+    @Test
+    fun `setAppRootAccess updates granted flag and logs`() {
+        val rootGrant = FakeRootGrantController()
+        val provider = FakeDeviceInfoProvider(FakeDeviceInfoProvider().info.copy(rootActive = true))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = modulesViewModel(FakeModulesController(), provider, scope, rootGrant)
+        vm.refreshDevice()
+        awaitState(vm) { it.rootAccess.phase == RootAccessPhase.READY }
+
+        vm.setAppRootAccess("zrx.zeroxware.originRE", 10029, true)
+        awaitState(vm) {
+            it.rootAccess.busyPackage == null &&
+                it.rootAccess.apps.first { app -> app.uid == 10029 }.granted
+        }
+        assertEquals(listOf(Triple("zrx.zeroxware.originRE", 10029, true)), rootGrant.setCalls)
+        assertTrue(vm.state.value.logs.any { it.text.contains("Granted root to zrx.zeroxware.originRE") })
+        scope.cancel()
+    }
+
+    @Test
+    fun `setAppRootAccess failure stores error`() {
+        val rootGrant = FakeRootGrantController().apply {
+            setResult = ModuleActionResult(false, "manager is not crowned")
+        }
+        val provider = FakeDeviceInfoProvider(FakeDeviceInfoProvider().info.copy(rootActive = true))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = modulesViewModel(FakeModulesController(), provider, scope, rootGrant)
+        vm.refreshDevice()
+        awaitState(vm) { it.rootAccess.phase == RootAccessPhase.READY }
+
+        vm.setAppRootAccess("zrx.zeroxware.originRE", 10029, true)
+        awaitState(vm) { it.rootAccess.error == "manager is not crowned" }
+        assertFalse(vm.state.value.rootAccess.apps.first { it.uid == 10029 }.granted)
+        scope.cancel()
+    }
+
+    @Test
+    fun `installKernelSuManager calls controller and refreshes`() {
+        val rootGrant = FakeRootGrantController()
+        val provider = FakeDeviceInfoProvider(FakeDeviceInfoProvider().info.copy(rootActive = true))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = modulesViewModel(FakeModulesController(), provider, scope, rootGrant)
+        vm.refreshDevice()
+        awaitState(vm) { it.rootAccess.phase == RootAccessPhase.READY }
+
+        vm.installKernelSuManager()
+        awaitState(vm) { rootGrant.installCalls.get() == 1 && !it.rootAccess.installingManager }
+        assertTrue(vm.state.value.logs.any { it.text.contains("KernelSU Manager installed") })
+        assertTrue(rootGrant.scanRootArgs.size >= 2)
+        scope.cancel()
+    }
+
+    @Test
+    fun `connectModules grants root to module apps and soft reboots`() {
+        val modules = FakeModulesController(scanResult = activeScan)
+        val rootGrant = FakeRootGrantController()
+        val provider = FakeDeviceInfoProvider(FakeDeviceInfoProvider().info.copy(rootActive = true))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = modulesViewModel(modules, provider, scope, rootGrant)
+        vm.refreshDevice()
+        awaitState(vm) { it.isRootActive && it.modules.phase == ModulesPhase.READY && it.modules.vectorAvailable == true }
+
+        vm.connectModules()
+        awaitState(vm) { it.modules.phase == ModulesPhase.DONE }
+        assertEquals(listOf(listOf("io.github.doctor1911.originhooks")), rootGrant.grantPackagesCalls)
+        assertEquals(1, modules.rebootCalls.get())
+        assertTrue(vm.state.value.modules.rebootRequested)
+        assertTrue(vm.state.value.logs.any { it.text.contains("Root granted") })
         scope.cancel()
     }
 }

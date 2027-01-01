@@ -1,6 +1,6 @@
 package com.onetap.root.core.modules
 
-/** A known Xposed module package with fallback scopes used when APK metadata is unreadable. */
+/** A known Xposed module package with fallback names/scopes used when APK metadata is absent. */
 data class KnownXposedModule(
     val packageName: String,
     val displayName: String,
@@ -8,11 +8,10 @@ data class KnownXposedModule(
 )
 
 /**
- * Modules OneTap Root knows how to connect to the system.
- *
- * Scope lists are read from each installed APK at runtime
- * (`META-INF/xposed/scope.list` / `assets/xposed_scope`); [KnownXposedModule.fallbackScopes] is
- * only a fallback for the versions that shipped when this list was written.
+ * Known modules used only as a fallback for display names and scope lists when an installed
+ * module's APK metadata cannot be read. Discovery itself is dynamic: every installed APK carrying
+ * libxposed/Xposed metadata (`META-INF/xposed/module.prop`, `java_init.list`, `assets/xposed_init`,
+ * scope lists) is listed, whether or not it appears in [known].
  */
 object XposedModuleRegistry {
     val known: List<KnownXposedModule> = listOf(
@@ -20,7 +19,7 @@ object XposedModuleRegistry {
             packageName = "io.github.doctor1911.originhooks",
             displayName = "OriginHooks",
             fallbackScopes = listOf(
-                "android",
+                "system",
                 "com.android.systemui",
                 "com.vivo.systemuiplugin",
                 "com.bbk.launcher2",
@@ -42,7 +41,7 @@ object XposedModuleRegistry {
             packageName = "com.LiquidVivo",
             displayName = "LiquidVivo",
             fallbackScopes = listOf(
-                "android",
+                "system",
                 "com.android.systemui",
                 "com.android.settings",
                 "com.bbk.launcher2",
@@ -69,7 +68,7 @@ object XposedModuleRegistry {
             packageName = "zrx.zeroxware.originRE",
             displayName = "OriginRE",
             fallbackScopes = listOf(
-                "android",
+                "system",
                 "com.android.systemui",
                 "com.bbk.launcher2",
                 "com.vivo.globalsearch",
@@ -93,15 +92,7 @@ object XposedModuleRegistry {
                 "org.futo.inputmethod.latin",
             ),
         ),
-        KnownXposedModule(
-            packageName = "io.fyndae.originglass",
-            displayName = "OriginGlass",
-            fallbackScopes = emptyList(),
-        ),
-        KnownXposedModule(
-            packageName = "io.github.kailashrs.oritweaks",
-            displayName = "OriTweaks",
-            fallbackScopes = emptyList(),
-        ),
+        KnownXposedModule("io.fyndae.originglass", "OriginGlass", emptyList()),
+        KnownXposedModule("io.github.kailashrs.oritweaks", "OriTweaks", emptyList()),
     )
 }

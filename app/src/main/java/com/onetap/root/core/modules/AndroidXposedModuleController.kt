@@ -1,10 +1,12 @@
 package com.onetap.root.core.modules
 
 import com.onetap.root.core.model.LogLevel
+import com.onetap.root.core.model.VectorState
 
 /**
  * Production [XposedModuleController]: [catalog] discovers installed modules/apps via
- * PackageManager, [cli] drives Vector's CLI through the shared Shizuku shell.
+ * PackageManager, [cli] drives Vector's CLI through the shared Shizuku shell and starts the
+ * Vector daemon through its service script when temporary root did not run module services.
  */
 class AndroidXposedModuleController(
     private val catalog: XposedModuleCatalog,
@@ -14,22 +16,25 @@ class AndroidXposedModuleController(
     override suspend fun scan(rootActive: Boolean): XposedModuleScan {
         val installed = catalog.installedModules()
         val apps = catalog.availableScopeApps()
-        if (!rootActive) {
+        if (!rootActive || !cli.isShellAvailable()) {
             return XposedModuleScan(
                 modules = installed,
                 vectorAvailable = null,
+                vectorState = VectorState.UNKNOWN,
                 availableScopes = apps,
             )
         }
-        if (!cli.isAvailable()) {
+        val probe = cli.ensureReady()
+        if (probe.state != VectorState.READY) {
             return XposedModuleScan(
                 modules = installed,
                 vectorAvailable = false,
+                vectorState = probe.state,
                 availableScopes = apps,
             )
         }
         val table = cli.listModules().orEmpty()
-        val status = cli.status()
+        val status = probe.status
         val modules = installed.map { module ->
             val enabled = table[module.packageName] == true
             module.copy(
@@ -44,6 +49,7 @@ class AndroidXposedModuleController(
                 if (s.apiVersion != null) "${s.frameworkVersion} · API ${s.apiVersion}" else s.frameworkVersion
             },
             availableScopes = apps,
+            vectorState = VectorState.READY,
         )
     }
 
@@ -60,12 +66,21 @@ class AndroidXposedModuleController(
                 failures = listOf("No supported Xposed modules installed"),
             )
         }
-        if (!cli.isAvailable()) {
+        if (!cli.isShellAvailable()) {
             return XposedModuleConnectResult(
                 appliedModules = 0,
                 addedScopes = 0,
                 rebootRequested = false,
-                failures = listOf("Vector CLI not found at ${VectorModuleCli.CLI_PATH}"),
+                failures = listOf("Shizuku shell is not available"),
+            )
+        }
+        val probe = cli.ensureReady()
+        if (probe.state != VectorState.READY) {
+            return XposedModuleConnectResult(
+                appliedModules = 0,
+                addedScopes = 0,
+                rebootRequested = false,
+                failures = listOf(unavailableMessage(probe.state)),
             )
         }
 
@@ -126,16 +141,32 @@ class AndroidXposedModuleController(
     }
 
     override suspend fun setModuleEnabled(packageName: String, enabled: Boolean): ModuleActionResult {
-        if (!cli.isAvailable()) return ModuleActionResult(false, "Vector CLI not found at ${VectorModuleCli.CLI_PATH}")
+        val failure = ensureVectorReady()
+        if (failure != null) return ModuleActionResult(false, failure)
         val result = cli.setEnabled(packageName, enabled)
         return ModuleActionResult(result.success, result.message)
     }
 
     override suspend fun setModuleScopes(packageName: String, scopes: List<String>): ModuleActionResult {
-        if (!cli.isAvailable()) return ModuleActionResult(false, "Vector CLI not found at ${VectorModuleCli.CLI_PATH}")
+        val failure = ensureVectorReady()
+        if (failure != null) return ModuleActionResult(false, failure)
         val result = cli.setScopes(packageName, scopes)
         return ModuleActionResult(result.success, result.message)
     }
 
     override suspend fun softReboot(): Boolean = cli.cleanSoftReboot().requested
+
+    /** Returns null when Vector is ready, otherwise a human-readable failure reason. */
+    private suspend fun ensureVectorReady(): String? {
+        if (!cli.isShellAvailable()) return "Shizuku shell is not available"
+        val probe = cli.ensureReady()
+        return if (probe.state == VectorState.READY) null else unavailableMessage(probe.state)
+    }
+
+    private fun unavailableMessage(state: VectorState): String = when (state) {
+        VectorState.CLI_MISSING -> "Vector CLI not found at ${VectorModuleCli.CLI_PATH}"
+        VectorState.DAEMON_NOT_RUNNING ->
+            "Vector daemon is not running (connection refused). Soft reboot Android to start it."
+        VectorState.UNKNOWN, VectorState.READY -> "Vector is unavailable"
+    }
 }

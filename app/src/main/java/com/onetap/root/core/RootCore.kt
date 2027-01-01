@@ -5,11 +5,13 @@ import com.onetap.root.core.data.AndroidLocalDevice
 import com.onetap.root.core.data.AndroidShizukuStatusProvider
 import com.onetap.root.core.data.AssetPayloadSource
 import com.onetap.root.core.data.SettingsStore
+import com.onetap.root.core.data.SharedPreferencesRootSessionStore
 import com.onetap.root.core.data.SharedPreferencesSettingsStore
 import com.onetap.root.core.data.ShellDeviceInfoProvider
 import com.onetap.root.core.engine.DefaultRootEngine
 import com.onetap.root.core.engine.PayloadContract
 import com.onetap.root.core.engine.RootEngineConfig
+import com.onetap.root.core.modules.AndroidRootGrantController
 import com.onetap.root.core.modules.AndroidXposedModuleCatalog
 import com.onetap.root.core.modules.AndroidXposedModuleController
 import com.onetap.root.core.modules.VectorModuleCli
@@ -63,6 +65,7 @@ object RootCore {
             catalog = AndroidXposedModuleCatalog(appContext),
             cli = VectorModuleCli(shell),
         )
+        val rootGrantController = AndroidRootGrantController(appContext, shell)
         return RootViewModel(
             engine = engine,
             // Local Build/Os snapshot keeps the device card populated before Shizuku is granted.
@@ -71,6 +74,8 @@ object RootCore {
             scopeOverride = null,
             shizukuStatusProvider = AndroidShizukuStatusProvider(appContext),
             moduleController = moduleController,
+            rootSessionStore = SharedPreferencesRootSessionStore(appContext),
+            rootGrantController = rootGrantController,
             clock = System::currentTimeMillis,
         )
     }

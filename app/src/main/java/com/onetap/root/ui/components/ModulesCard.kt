@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.onetap.root.ui.model.AppLanguage
 import com.onetap.root.ui.model.ModulesUiPhase
 import com.onetap.root.ui.model.ModulesUiState
+import com.onetap.root.ui.model.VectorUiState
 import com.onetap.root.ui.model.XposedModuleUi
 import com.onetap.root.ui.previews.OneTapPreview
 import com.onetap.root.ui.text.LocalStrings
@@ -181,7 +182,11 @@ fun ModulesCard(
             } else if (modules.vectorAvailable == false && !modules.isApplying) {
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = strings.modulesVectorMissing,
+                    text = if (modules.vectorState == VectorUiState.DAEMON_NOT_RUNNING) {
+                        strings.modulesVectorDaemonMissingDesc
+                    } else {
+                        strings.modulesVectorMissing
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = extended.warning,
                 )

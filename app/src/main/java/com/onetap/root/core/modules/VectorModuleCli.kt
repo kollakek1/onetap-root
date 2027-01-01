@@ -1,8 +1,10 @@
 package com.onetap.root.core.modules
 
+import com.onetap.root.core.model.VectorState
 import com.onetap.root.core.shell.ShellExecutor
 import com.onetap.root.core.shell.ShellQuote
 import com.onetap.root.core.shell.ShellResult
+import kotlinx.coroutines.delay
 
 /**
  * Root-side wrapper around the Vector (NeoZygisk + libxposed) CLI.
@@ -10,13 +12,23 @@ import com.onetap.root.core.shell.ShellResult
  * Every command runs through [ShellExecutor] as uid 2000 and escalates with `su -c` (the same
  * transport the root pipeline uses for its `su -c id` verification). Commands are quoted with
  * [ShellQuote] so package names can never break out of the shell invocation.
+ *
+ * On a fresh temporary-root boot the KernelSU late-load does not run module service scripts, so
+ * `vectord` is not started yet and CLI commands fail with "connection refused". [ensureReady]
+ * launches `/data/adb/modules/zygisk_vector/service.sh` with root and waits for the daemon to
+ * answer before management commands are sent.
  */
 class VectorModuleCli(
     private val shell: ShellExecutor,
     private val cliPath: String = CLI_PATH,
+    private val pollAttempts: Int = 12,
+    private val pollIntervalMs: Long = 350L,
 ) {
-    /** True when Vector's CLI exists on the device (checked with root). */
-    suspend fun isAvailable(): Boolean {
+    /** True when the underlying Shizuku shell transport is usable right now. */
+    suspend fun isShellAvailable(): Boolean = shell.isAvailable()
+
+    /** True when the CLI binary exists on the device (checked with root). */
+    suspend fun isBinaryPresent(): Boolean {
         val inner = "[ -x ${ShellQuote.quote(cliPath)} ] && echo $MARKER_AVAILABLE"
         val result = shell.exec(rootCommand(inner), SHORT_TIMEOUT_MS)
         return result.output.contains(MARKER_AVAILABLE)
@@ -39,13 +51,44 @@ class VectorModuleCli(
         )
     }
 
+    /** Checks CLI binary and daemon liveness without starting anything. */
+    suspend fun probe(): VectorProbe {
+        if (!isBinaryPresent()) return VectorProbe(VectorState.CLI_MISSING)
+        val status = status() ?: return VectorProbe(VectorState.DAEMON_NOT_RUNNING)
+        return VectorProbe(VectorState.READY, status)
+    }
+
+    /**
+     * Returns a ready Vector probe, starting the daemon through its KernelSU `service.sh` when
+     * the CLI exists but the daemon is not running (the usual state right after temporary root).
+     */
+    suspend fun ensureReady(): VectorProbe {
+        val first = probe()
+        if (first.state != VectorState.DAEMON_NOT_RUNNING) return first
+
+        val dir = cliPath.substringBeforeLast('/', missingDelimiterValue = "")
+        val servicePath = if (dir.isEmpty()) "service.sh" else "$dir/service.sh"
+        val inner = "setsid sh ${ShellQuote.quote(servicePath)} </dev/null >/data/local/tmp/onetap_vectord.log 2>&1 &"
+        shell.exec(rootCommand(inner), START_TIMEOUT_MS)
+
+        repeat(pollAttempts.coerceAtLeast(1)) {
+            if (pollIntervalMs > 0) delay(pollIntervalMs)
+            val status = status()
+            if (status != null) return VectorProbe(VectorState.READY, status)
+        }
+        return VectorProbe(VectorState.DAEMON_NOT_RUNNING)
+    }
+
+    /** True when the Vector CLI and daemon both respond. */
+    suspend fun isAvailable(): Boolean = probe().state == VectorState.READY
+
     /** Enables or disables one module in Vector. */
     suspend fun setEnabled(packageName: String, enabled: Boolean): OperationResult {
         val verb = if (enabled) "enable" else "disable"
         val inner = "${ShellQuote.quote(cliPath)} modules $verb ${ShellQuote.quote(packageName)}"
         val result = shell.exec(rootCommand(inner), SHORT_TIMEOUT_MS)
         if (!result.isSuccess) {
-            return OperationResult(false, result.output.trim().ifEmpty { "exit ${result.exitCode}" })
+            return OperationResult(false, friendlyError(result.output, result.exitCode))
         }
         if (hasFailedEntries(result.output)) {
             return OperationResult(false, result.output.trim())
@@ -67,7 +110,7 @@ class VectorModuleCli(
                 val inner = "${ShellQuote.quote(cliPath)} scope rm ${ShellQuote.quote(packageName)} $args"
                 val result = shell.exec(rootCommand(inner), SHORT_TIMEOUT_MS)
                 if (!result.isSuccess) {
-                    return OperationResult(false, result.output.trim().ifEmpty { "exit ${result.exitCode}" })
+                    return OperationResult(false, friendlyError(result.output, result.exitCode))
                 }
             }
             return OperationResult(true)
@@ -76,7 +119,7 @@ class VectorModuleCli(
         val inner = "${ShellQuote.quote(cliPath)} scope set ${ShellQuote.quote(packageName)} $args"
         val result = shell.exec(rootCommand(inner), SCOPE_SET_TIMEOUT_MS)
         if (!result.isSuccess) {
-            return OperationResult(false, result.output.trim().ifEmpty { "exit ${result.exitCode}" })
+            return OperationResult(false, friendlyError(result.output, result.exitCode))
         }
         return OperationResult(true)
     }
@@ -111,7 +154,7 @@ class VectorModuleCli(
             val inner = "${ShellQuote.quote(cliPath)} scope add ${ShellQuote.quote(packageName)} $args"
             val result = shell.exec(rootCommand(inner), SHORT_TIMEOUT_MS)
             if (!result.isSuccess) {
-                failure = result.output.trim().ifEmpty { "scope add failed (exit ${result.exitCode})" }
+                failure = friendlyError(result.output, result.exitCode)
                 break
             }
             added += parseAddedCount(result.output) ?: chunk.size
@@ -132,6 +175,16 @@ class VectorModuleCli(
 
     private fun rootCommand(inner: String): String = "su -c ${ShellQuote.quote(inner)} 2>&1"
 
+    private fun friendlyError(output: String, exitCode: Int): String {
+        val text = output.trim()
+        return when {
+            text.contains("Connection refused", ignoreCase = true) ->
+                "Vector daemon is not running (connection refused). Restart Android (soft reboot) and try again."
+            text.isNotEmpty() -> text
+            else -> "exit $exitCode"
+        }
+    }
+
     data class ScopeAddResult(val added: Int, val failure: String?)
     data class SoftRebootResult(val result: ShellResult, val requested: Boolean)
 
@@ -142,6 +195,7 @@ class VectorModuleCli(
 
         private const val SHORT_TIMEOUT_MS = 12_000L
         private const val SCOPE_SET_TIMEOUT_MS = 20_000L
+        private const val START_TIMEOUT_MS = 8_000L
         private const val REBOOT_TIMEOUT_MS = 10_000L
         private const val MAX_SCOPES_PER_CALL = 24
 
@@ -196,6 +250,12 @@ data class VectorStatus(
     val frameworkVersion: String,
     val apiVersion: String?,
     val enabledModules: Int?,
+)
+
+/** Result of probing the Vector CLI/daemon. */
+data class VectorProbe(
+    val state: VectorState,
+    val status: VectorStatus? = null,
 )
 
 /** Outcome of a single management operation (enable/disable, scope overwrite). */

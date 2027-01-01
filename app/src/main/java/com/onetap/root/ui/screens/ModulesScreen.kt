@@ -50,6 +50,7 @@ import com.onetap.root.ui.model.ModulesUiPhase
 import com.onetap.root.ui.model.ModulesUiState
 import com.onetap.root.ui.model.OneTapRootActions
 import com.onetap.root.ui.model.ScopeAppUi
+import com.onetap.root.ui.model.VectorUiState
 import com.onetap.root.ui.model.XposedModuleUi
 import com.onetap.root.ui.previews.OneTapPreview
 import com.onetap.root.ui.text.LocalStrings
@@ -68,6 +69,7 @@ fun ModulesScreen(
     state: ModulesUiState,
     actions: OneTapRootActions,
     onOpenHome: () -> Unit = {},
+    onOpenRootAccess: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalStrings.current
@@ -92,6 +94,7 @@ fun ModulesScreen(
                 strings = strings,
                 actions = actions,
                 onOpenHome = onOpenHome,
+                onOpenRootAccess = onOpenRootAccess,
             )
 
             if (state.error != null) {
@@ -202,6 +205,7 @@ private fun VectorStatusCard(
     strings: OneTapStrings,
     actions: OneTapRootActions,
     onOpenHome: () -> Unit,
+    onOpenRootAccess: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val extended = MaterialTheme.extendedColors
@@ -245,6 +249,8 @@ private fun VectorStatusCard(
                     )
                     val subtitle = when {
                         !rootActive -> strings.modulesRootInactive
+                        vectorMissing && modules.vectorState == VectorUiState.DAEMON_NOT_RUNNING ->
+                            strings.modulesVectorDaemonMissingDesc
                         vectorMissing -> strings.modulesVectorMissing
                         modules.vectorVersion != null -> strings.modulesVectorVersion(modules.vectorVersion)
                         modules.vectorAvailable == true -> strings.modulesVectorTitle
@@ -302,11 +308,28 @@ private fun VectorStatusCard(
                 vectorMissing -> {
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = strings.modulesVectorMissingDesc,
+                        text = if (modules.vectorState == VectorUiState.DAEMON_NOT_RUNNING) {
+                            strings.modulesVectorDaemonMissingDesc
+                        } else {
+                            strings.modulesVectorMissingDesc
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = extended.warning,
                     )
                 }
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = onOpenRootAccess,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = OneTapIcons.Key,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(strings.rootAccessTitle)
             }
         }
     }

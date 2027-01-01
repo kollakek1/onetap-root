@@ -75,4 +75,10 @@ data class OneTapRootActions(
     val onSetModuleScopes: (packageName: String, scopes: List<String>) -> Unit = { _, _ -> },
     /** Requests a clean userspace soft reboot to apply module/scope changes. */
     val onRebootAndroid: () -> Unit = {},
+    /** Rescans installed apps and their KernelSU root grants. */
+    val onRefreshRootAccess: () -> Unit = {},
+    /** Grants or revokes KernelSU root for one app. */
+    val onSetAppRootAccess: (packageName: String, uid: Int, granted: Boolean) -> Unit = { _, _, _ -> },
+    /** Installs the bundled official KernelSU Manager APK. */
+    val onInstallKsuManager: () -> Unit = {},
 )

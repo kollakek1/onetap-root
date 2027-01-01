@@ -2,6 +2,14 @@ package com.onetap.root.ui.model
 
 import androidx.compose.runtime.Immutable
 
+/** Reachability of Vector in UI terms. */
+enum class VectorUiState {
+    UNKNOWN,
+    READY,
+    CLI_MISSING,
+    DAEMON_NOT_RUNNING,
+}
+
 /** Phase of the Xposed module management flow. */
 enum class ModulesUiPhase {
     IDLE,
@@ -43,6 +51,7 @@ data class ModulesUiState(
     val phase: ModulesUiPhase = ModulesUiPhase.IDLE,
     val modules: List<XposedModuleUi> = emptyList(),
     val vectorAvailable: Boolean? = null,
+    val vectorState: VectorUiState = VectorUiState.UNKNOWN,
     val vectorVersion: String? = null,
     val availableScopes: List<ScopeAppUi> = emptyList(),
     val rootActive: Boolean = false,

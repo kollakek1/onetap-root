@@ -10,7 +10,7 @@ import java.util.zip.ZipOutputStream
 class XposedScopeMetadataTest {
 
     @Test
-    fun `parse normalises system to android and removes duplicates and junk`() {
+    fun `parse keeps system literal and removes duplicates and junk`() {
         val parsed = XposedScopeMetadata.parse(
             sequenceOf(
                 "system",
@@ -23,7 +23,7 @@ class XposedScopeMetadataTest {
                 "not a package!",
             ),
         )
-        assertEquals(listOf("android", "com.android.systemui", "com.vivo.aod"), parsed)
+        assertEquals(listOf("system", "android", "com.android.systemui", "com.vivo.aod"), parsed)
     }
 
     @Test
@@ -39,7 +39,8 @@ class XposedScopeMetadataTest {
                 zip.closeEntry()
             }
             val scopes = XposedScopeMetadata.readFromApk(apk)
-            assertEquals(listOf("android", "com.android.systemui", "com.bbk.launcher2"), scopes)
+            assertEquals(listOf("system", "com.android.systemui", "com.bbk.launcher2"), scopes)
+            assertTrue(XposedScopeMetadata.readMetadata(apk).isXposedModule)
         } finally {
             apk.delete()
         }
@@ -72,7 +73,8 @@ class XposedScopeMetadataTest {
             }
             val meta = XposedScopeMetadata.readMetadata(apk)
             assertTrue(meta.staticScope)
-            assertEquals(listOf("android", "com.android.systemui"), meta.scopes)
+            assertTrue(meta.isXposedModule)
+            assertEquals(listOf("system", "com.android.systemui"), meta.scopes)
         } finally {
             apk.delete()
         }

@@ -12,8 +12,8 @@ android {
         applicationId = "com.onetap.root"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.2.0"
+        versionCode = 6
+        versionName = "0.3.0"
     }
 
     buildTypes {
@@ -51,7 +51,10 @@ android {
     androidResources {
         // Payload binaries are copied byte-for-byte to the shell staging dir; keep them
         // uncompressed so AssetManager.open() is fast and the APK can be inspected easily.
-        noCompress += listOf("wacom99491", "ksud", "ko_src.ko", "hd_src.ko", "ksyms.txt")
+        noCompress += listOf(
+            "wacom99491", "ksud", "ko_src.ko", "hd_src.ko", "ksyms.txt",
+            "ksu_grant", "ksu_manager.apk",
+        )
     }
 }
 

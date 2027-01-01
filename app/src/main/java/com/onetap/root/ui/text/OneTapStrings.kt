@@ -246,6 +246,7 @@ class OneTapStrings(
     val modulesRootInactive: String get() = resources.getString(R.string.ot_modules_root_inactive)
     val modulesRootInactiveDesc: String get() = resources.getString(R.string.ot_modules_root_inactive_desc)
     val modulesVectorMissingDesc: String get() = resources.getString(R.string.ot_modules_vector_missing_desc)
+    val modulesVectorDaemonMissingDesc: String get() = resources.getString(R.string.ot_modules_vector_daemon_missing_desc)
     val modulesEnabledInVector: String get() = resources.getString(R.string.ot_modules_enabled_in_vector)
     val modulesDisabledInVector: String get() = resources.getString(R.string.ot_modules_disabled_in_vector)
     val modulesScopesSummaryTemplate: String get() = resources.getString(R.string.ot_modules_scopes_summary)
@@ -272,6 +273,21 @@ class OneTapStrings(
     val modulesScopeNoResults: String get() = resources.getString(R.string.ot_modules_scope_no_results)
     val modulesActionFailedTemplate: String get() = resources.getString(R.string.ot_modules_action_failed)
     val modulesRootNeededAction: String get() = resources.getString(R.string.ot_modules_root_needed_action)
+
+    // ---- App root access ----
+    val rootAccessTitle: String get() = resources.getString(R.string.ot_root_access_title)
+    val rootAccessDesc: String get() = resources.getString(R.string.ot_root_access_desc)
+    val rootAccessManagerTitle: String get() = resources.getString(R.string.ot_root_access_manager_title)
+    val rootAccessManagerMissing: String get() = resources.getString(R.string.ot_root_access_manager_missing)
+    val rootAccessManagerInstall: String get() = resources.getString(R.string.ot_root_access_manager_install)
+    val rootAccessManagerInstalling: String get() = resources.getString(R.string.ot_root_access_manager_installing)
+    val rootAccessManagerNeeded: String get() = resources.getString(R.string.ot_root_access_manager_needed)
+    val rootAccessRootRequired: String get() = resources.getString(R.string.ot_root_access_root_required)
+    val rootAccessUnavailable: String get() = resources.getString(R.string.ot_root_access_unavailable)
+    val rootAccessSearch: String get() = resources.getString(R.string.ot_root_access_search)
+    val rootAccessBadgeXposed: String get() = resources.getString(R.string.ot_root_access_badge_xposed)
+    val rootAccessGrantedBadge: String get() = resources.getString(R.string.ot_root_access_granted_badge)
+    val rootAccessEmpty: String get() = resources.getString(R.string.ot_root_access_empty)
 
     // ---- History ----
     val historyEmptyTitle: String get() = resources.getString(R.string.ot_history_empty_title)
@@ -345,6 +361,15 @@ class OneTapStrings(
 
     fun modulesActionFailed(error: String): String =
         String.format(locale, modulesActionFailedTemplate, error)
+
+    fun rootAccessManagerInstalled(version: String): String =
+        String.format(locale, resources.getString(R.string.ot_root_access_manager_installed), version)
+
+    fun rootAccessGrantedCount(count: Int): String =
+        String.format(locale, resources.getString(R.string.ot_root_access_granted_count), count)
+
+    fun rootAccessError(error: String): String =
+        String.format(locale, resources.getString(R.string.ot_root_access_error), error)
 
     fun modulesDone(applied: Int, added: Int): String =
         String.format(locale, modulesDoneTemplate, applied, added)
