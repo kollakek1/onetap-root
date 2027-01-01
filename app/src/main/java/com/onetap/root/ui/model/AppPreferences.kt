@@ -65,4 +65,14 @@ data class OneTapRootActions(
     val onRequestShizukuPermission: () -> Unit = {},
     /** Re-checks Shizuku installed/binder/permission state. */
     val onRefreshShizuku: () -> Unit = {},
+    /** Rescans installed Xposed modules (and their Vector state when root is active). */
+    val onRefreshModules: () -> Unit = {},
+    /** Enables installed Xposed modules in Vector, grants their scopes and soft-reboots. */
+    val onConnectModules: () -> Unit = {},
+    /** Enables or disables one module in Vector. */
+    val onSetModuleEnabled: (packageName: String, enabled: Boolean) -> Unit = { _, _ -> },
+    /** Overwrites the Vector scope list of one module. */
+    val onSetModuleScopes: (packageName: String, scopes: List<String>) -> Unit = { _, _ -> },
+    /** Requests a clean userspace soft reboot to apply module/scope changes. */
+    val onRebootAndroid: () -> Unit = {},
 )

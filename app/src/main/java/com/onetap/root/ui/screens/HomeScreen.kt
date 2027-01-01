@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.onetap.root.ui.components.ConfirmRootDialog
 import com.onetap.root.ui.components.DeviceCard
 import com.onetap.root.ui.components.LogConsole
+import com.onetap.root.ui.components.ModulesCard
 import com.onetap.root.ui.components.OneTapIcons
 import com.onetap.root.ui.components.OneTapRootButton
 import com.onetap.root.ui.components.OneTapRootButtonTone
@@ -64,6 +65,7 @@ fun HomeScreen(
     logExpanded: Boolean = true,
     onLogExpandedChange: (Boolean) -> Unit = {},
     onOpenSetup: () -> Unit = {},
+    onOpenModules: () -> Unit = {},
     onCopyLog: (String) -> Unit = {},
 ) {
     val strings = LocalStrings.current
@@ -117,6 +119,13 @@ fun HomeScreen(
                     onDismiss = actions.onDismissResult,
                 )
             }
+
+            ModulesCard(
+                modules = state.modules,
+                onConnect = actions.onConnectModules,
+                onRefresh = actions.onRefreshModules,
+                onOpenModules = onOpenModules,
+            )
 
             RootProgressTimeline(state = state)
 

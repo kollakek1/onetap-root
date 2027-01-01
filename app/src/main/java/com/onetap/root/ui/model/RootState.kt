@@ -232,6 +232,8 @@ data class HomeUiState(
     /** Whether the core layer supports cancelling an in-flight run. */
     val canCancel: Boolean = false,
     val history: List<RootResult> = emptyList(),
+    /** Xposed modules detected on the device and the "connect to system" flow state. */
+    val modules: ModulesUiState = ModulesUiState(),
 ) {
     /** Currently executing step, or `null` when nothing is running. */
     val currentStage: RootStage? get() = steps.firstOrNull { it.status == StepStatus.ACTIVE }?.stage

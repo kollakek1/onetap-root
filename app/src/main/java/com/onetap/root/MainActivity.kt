@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshDevice()
                 viewModel.refreshShizuku()
+                viewModel.refreshModules()
             }
 
             OneTapRootApp(

@@ -332,4 +332,52 @@ class UiBridgeTest {
         assertFalse(unknown.shizuku.needsSetup)
         assertTrue(unknown.canStartRoot)
     }
+
+    @Test
+    fun `modules state maps to UI and gates connect on root and vector`() {
+        val module = com.onetap.root.core.model.XposedModule(
+            packageName = "io.github.doctor1911.originhooks",
+            displayName = "OriginHooks",
+            requestedScopes = listOf("android", "com.android.systemui", "com.vivo.aod"),
+            enabledInVector = true,
+            assignedScopes = listOf("android", "com.android.systemui", "com.extra"),
+        )
+        val ready = RootUiState(
+            device = supportedDevice(rootActive = true),
+            modules = com.onetap.root.core.model.ModulesState(
+                phase = com.onetap.root.core.model.ModulesPhase.READY,
+                modules = listOf(module),
+                vectorAvailable = true,
+            ),
+        )
+        val mapped = UiBridge.toHomeUiState(ready).modules
+        assertEquals(com.onetap.root.ui.model.ModulesUiPhase.READY, mapped.phase)
+        assertTrue(mapped.canConnect)
+        assertTrue(mapped.rootActive)
+        assertEquals(true, mapped.vectorAvailable)
+        val row = mapped.modules.single()
+        assertEquals("OriginHooks", row.displayName)
+        assertEquals(3, row.scopeCount)
+        assertEquals(3, row.assignedScopeCount)
+        assertEquals(listOf("com.vivo.aod"), row.missingRequestedScopes)
+        assertEquals(true, row.enabledInVector)
+        assertEquals(module.requestedScopes, row.requestedScopes)
+        assertEquals(module.assignedScopes, row.assignedScopes)
+
+        val noRoot = ready.copy(
+            device = supportedDevice(rootActive = false),
+            modules = ready.modules.copy(vectorAvailable = null),
+        )
+        assertFalse(UiBridge.toHomeUiState(noRoot).modules.canConnect)
+        assertFalse(UiBridge.toHomeUiState(noRoot).modules.rootActive)
+
+        val applying = ready.copy(
+            modules = ready.modules.copy(phase = com.onetap.root.core.model.ModulesPhase.APPLYING),
+        )
+        assertFalse(UiBridge.toHomeUiState(applying).modules.canConnect)
+        assertEquals(com.onetap.root.ui.model.ModulesUiPhase.APPLYING, UiBridge.toHomeUiState(applying).modules.phase)
+
+        val noVector = ready.copy(modules = ready.modules.copy(vectorAvailable = false))
+        assertFalse(UiBridge.toHomeUiState(noVector).modules.canConnect)
+    }
 }

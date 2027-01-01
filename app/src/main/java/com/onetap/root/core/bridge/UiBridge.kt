@@ -5,6 +5,8 @@ import com.onetap.root.core.model.AppLanguage as CoreLanguage
 import com.onetap.root.core.model.AppSettings
 import com.onetap.root.core.model.DeviceInfo as CoreDeviceInfo
 import com.onetap.root.core.model.LogLevel as CoreLogLevel
+import com.onetap.root.core.model.ModulesPhase as CoreModulesPhase
+import com.onetap.root.core.model.ModulesState as CoreModulesState
 import com.onetap.root.core.model.RootStage as CoreStage
 import com.onetap.root.core.model.RootStatus
 import com.onetap.root.core.model.RootStepState as CoreStepState
@@ -19,18 +21,22 @@ import com.onetap.root.ui.model.DeviceInfo as UiDeviceInfo
 import com.onetap.root.ui.model.HomeUiState
 import com.onetap.root.ui.model.LogEntry
 import com.onetap.root.ui.model.LogLevel as UiLogLevel
+import com.onetap.root.ui.model.ModulesUiPhase
+import com.onetap.root.ui.model.ModulesUiState as UiModulesState
 import com.onetap.root.ui.model.OneTapRootActions
 import com.onetap.root.ui.model.RootOutcome as UiRootOutcome
 import com.onetap.root.ui.model.RootResult as UiRootResult
 import com.onetap.root.ui.model.RootRunStatus
 import com.onetap.root.ui.model.RootStage as UiStage
 import com.onetap.root.ui.model.RootStepState as UiStepState
+import com.onetap.root.ui.model.ScopeAppUi
 import com.onetap.root.ui.model.SelinuxStatus
 import com.onetap.root.ui.model.ShizukuStatus as UiShizukuStatus
 import com.onetap.root.ui.model.ShizukuUiState
 import com.onetap.root.ui.model.StartBlockedReason
 import com.onetap.root.ui.model.StepStatus
 import com.onetap.root.ui.model.ThemeMode as UiThemeMode
+import com.onetap.root.ui.model.XposedModuleUi
 
 /**
  * Host-facing bridge between the core state ([RootUiState], [RootViewModel]) and the
@@ -98,6 +104,7 @@ object UiBridge {
             startBlockedReason = blockedReason,
             canCancel = state.isRunning,
             history = history,
+            modules = mapModules(state.modules, state.isRootActive, state.isRunning),
         )
     }
 
@@ -129,6 +136,11 @@ object UiBridge {
         onLanguageChange = onLanguageChange ?: { viewModel.setLanguage(toCoreLanguage(it)) },
         onRequestShizukuPermission = onRequestShizukuPermission,
         onRefreshShizuku = viewModel::refreshShizuku,
+        onRefreshModules = viewModel::refreshModules,
+        onConnectModules = viewModel::connectModules,
+        onSetModuleEnabled = viewModel::setModuleEnabled,
+        onSetModuleScopes = viewModel::setModuleScopes,
+        onRebootAndroid = viewModel::rebootAndroid,
     )
 
     // ---------------------------------------------------------------- enum conversions
@@ -212,6 +224,54 @@ object UiBridge {
             binderAlive = state.binderAlive,
             permissionGranted = state.permissionGranted,
             version = state.version,
+        )
+    }
+
+    private fun mapModules(state: CoreModulesState, rootActive: Boolean, running: Boolean): UiModulesState {
+        val phase = when (state.phase) {
+            CoreModulesPhase.IDLE -> ModulesUiPhase.IDLE
+            CoreModulesPhase.LOADING -> ModulesUiPhase.LOADING
+            CoreModulesPhase.READY -> ModulesUiPhase.READY
+            CoreModulesPhase.APPLYING -> ModulesUiPhase.APPLYING
+            CoreModulesPhase.DONE -> ModulesUiPhase.DONE
+            CoreModulesPhase.ERROR -> ModulesUiPhase.ERROR
+        }
+        val vectorReady = state.vectorAvailable == true
+        val canConnect = rootActive && !running && vectorReady &&
+            state.modules.isNotEmpty() && !state.isBusy
+        val canReboot = rootActive && !running && vectorReady && !state.isBusy
+        return UiModulesState(
+            phase = phase,
+            modules = state.modules.map { module ->
+                XposedModuleUi(
+                    packageName = module.packageName,
+                    displayName = module.displayName,
+                    requestedScopes = module.requestedScopes,
+                    assignedScopes = module.assignedScopes.orEmpty(),
+                    enabledInVector = module.enabledInVector,
+                    staticScope = module.staticScope,
+                )
+            },
+            vectorAvailable = state.vectorAvailable,
+            vectorVersion = state.vectorVersion,
+            availableScopes = state.availableScopes.map { app ->
+                ScopeAppUi(
+                    packageName = app.packageName,
+                    label = app.label,
+                    installed = app.installed,
+                )
+            },
+            rootActive = rootActive,
+            canConnect = canConnect,
+            canReboot = canReboot,
+            appliedModules = state.appliedModules,
+            addedScopes = state.addedScopes,
+            rebootRequested = state.rebootRequested,
+            pendingReboot = state.pendingReboot,
+            busyPackage = state.busyPackage,
+            rebooting = state.rebooting,
+            error = state.error,
+            lastActionError = state.lastActionError,
         )
     }
 

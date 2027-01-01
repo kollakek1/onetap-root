@@ -229,4 +229,60 @@
     <string name="ot_history_empty_text">Здесь появятся завершённые запуски One Tap Root.</string>
     <string name="ot_history_clear">Очистить историю</string>
     <string name="ot_history_item_failed_stage">Этап: %1$s</string>
+
+    <!-- Xposed modules -->
+    <string name="ot_modules_title">Xposed-модули</string>
+    <string name="ot_modules_desc">Включить установленные модули в Vector, выдать запрошенные ими scope и выполнить чистую мягкую перезагрузку. Настройки твиков внутри модулей не меняются.</string>
+    <string name="ot_modules_empty">Поддерживаемые Xposed-модули не найдены</string>
+    <string name="ot_modules_loading">Поиск модулей…</string>
+    <string name="ot_modules_refresh">Обновить</string>
+    <string name="ot_modules_root_required">Сначала выполните One Tap Root — root нужен, чтобы включить модули в Vector и выдать scope.</string>
+    <string name="ot_modules_vector_missing">Vector (LSPosed) не найден на устройстве.</string>
+    <string name="ot_modules_action_connect">Подружить с системой</string>
+    <string name="ot_modules_action_connecting">Подключаю…</string>
+    <string name="ot_modules_enabled_status">в Vector · %1$d/%2$d scope</string>
+    <string name="ot_modules_disabled_status">не включён в Vector</string>
+    <string name="ot_modules_unknown_status">статус в Vector неизвестен</string>
+    <string name="ot_modules_scopes_requested">запрошено scope: %1$d</string>
+    <string name="ot_modules_done">Готово: модулей — %1$d, scope добавлено — %2$d</string>
+    <string name="ot_modules_rebooting">Запускается мягкая перезагрузка — root и AOD сохранятся.</string>
+    <string name="ot_modules_done_no_reboot">Готово. Перезапустите Android, чтобы применить изменения.</string>
+    <string name="ot_modules_failed">Ошибка подключения: %1$s</string>
+
+    <!-- Xposed module manager -->
+    <string name="ot_nav_modules">Модули</string>
+    <string name="ot_modules_manage_subtitle">Включайте модули в Vector, настраивайте scope и применяйте изменения.</string>
+    <string name="ot_modules_open_manage">Управление модулями</string>
+    <string name="ot_modules_vector_title">Vector (LSPosed)</string>
+    <string name="ot_modules_vector_version">Vector %1$s</string>
+    <string name="ot_modules_root_active">Root активен</string>
+    <string name="ot_modules_root_inactive">Нужен root</string>
+    <string name="ot_modules_root_inactive_desc">Запустите One Tap Root на вкладке «Главная», чтобы управлять модулями и scope в Vector.</string>
+    <string name="ot_modules_vector_missing_desc">CLI Vector не найден в /data/adb/modules/zygisk_vector.</string>
+    <string name="ot_modules_enabled_in_vector">Включён в Vector</string>
+    <string name="ot_modules_disabled_in_vector">Выключен в Vector</string>
+    <string name="ot_modules_scopes_summary">Scope: %1$d · запрошено %2$d</string>
+    <string name="ot_modules_static_scope_note">Scope зафиксирован в метаданных модуля (staticScope): можно выбирать только запрошенные приложения.</string>
+    <string name="ot_modules_action_edit_scopes">Настроить scope</string>
+    <string name="ot_modules_action_grant_requested">Выдать запрошенные (%1$d)</string>
+    <string name="ot_modules_soft_reboot">Мягкая перезагрузка</string>
+    <string name="ot_modules_soft_rebooting">Перезагружаю…</string>
+    <string name="ot_modules_pending_reboot">Изменения сохранены в Vector. Сделайте мягкую перезагрузку, чтобы модули внедрились в системные процессы — root и AOD сохранятся.</string>
+    <string name="ot_modules_connect_all">Подружить все модули с системой</string>
+    <string name="ot_modules_scope_dialog_title">Scope · %1$s</string>
+    <string name="ot_modules_scope_desc_dynamic">Выберите приложения, в которые должен внедряться модуль. Сохраняется в Vector; для применения нужна мягкая перезагрузка.</string>
+    <string name="ot_modules_scope_desc_static">Модуль фиксирует scope в метаданных (staticScope): можно выбирать только запрошенные им приложения.</string>
+    <string name="ot_modules_scope_search">Поиск по приложению или пакету</string>
+    <string name="ot_modules_scope_selected">Выбрано: %1$d</string>
+    <string name="ot_modules_scope_reset_requested">Только запрошенные</string>
+    <string name="ot_modules_scope_clear">Очистить</string>
+    <string name="ot_modules_scope_section_requested">Запрошены модулем (%1$d)</string>
+    <string name="ot_modules_scope_section_all">Все приложения</string>
+    <string name="ot_modules_scope_not_installed">не установлено</string>
+    <string name="ot_modules_scope_system_framework">Системный фреймворк (android)</string>
+    <string name="ot_modules_scope_cancel">Отмена</string>
+    <string name="ot_modules_scope_save">Сохранить (%1$d)</string>
+    <string name="ot_modules_scope_no_results">Ничего не найдено</string>
+    <string name="ot_modules_action_failed">Ошибка: %1$s</string>
+    <string name="ot_modules_root_needed_action">Для этого действия нужен root.</string>
 </resources>

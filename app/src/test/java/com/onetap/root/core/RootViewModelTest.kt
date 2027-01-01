@@ -17,6 +17,7 @@ import com.onetap.root.core.model.AppLanguage
 import com.onetap.root.core.model.AppSettings
 import com.onetap.root.core.model.DeviceInfo
 import com.onetap.root.core.model.LogLevel
+import com.onetap.root.core.model.ModulesPhase
 import com.onetap.root.core.model.RootError
 import com.onetap.root.core.model.RootErrorCode
 import com.onetap.root.core.model.RootStage
@@ -26,6 +27,11 @@ import com.onetap.root.core.model.RootSteps
 import com.onetap.root.core.model.ShizukuStage
 import com.onetap.root.core.model.ShizukuState
 import com.onetap.root.core.model.ThemeMode
+import com.onetap.root.core.model.XposedModule
+import com.onetap.root.core.modules.ModuleActionResult
+import com.onetap.root.core.modules.XposedModuleConnectResult
+import com.onetap.root.core.modules.XposedModuleController
+import com.onetap.root.core.modules.XposedModuleScan
 import com.onetap.root.core.shell.FakeShellExecutor
 import com.onetap.root.core.shell.ShellResult
 import kotlinx.coroutines.CancellableContinuation
@@ -604,6 +610,289 @@ class RootViewModelTest {
 
         vm.refreshShizuku()
         awaitState(vm) { it.shizuku.stage == ShizukuStage.UNKNOWN && !it.shizukuLoading }
+        scope.cancel()
+    }
+
+    // ---------------------------------------------------------------- Xposed modules
+
+    private class FakeModulesController(
+        var scanResult: XposedModuleScan = XposedModuleScan(
+            modules = listOf(
+                XposedModule(
+                    packageName = "io.github.doctor1911.originhooks",
+                    displayName = "OriginHooks",
+                    requestedScopes = listOf("android", "com.android.systemui"),
+                ),
+            ),
+            vectorAvailable = null,
+        ),
+        var connectResult: XposedModuleConnectResult = XposedModuleConnectResult(
+            appliedModules = 1,
+            addedScopes = 2,
+            rebootRequested = true,
+        ),
+    ) : XposedModuleController {
+        val scanCalls = ArrayList<Boolean>()
+        val connectCalls = AtomicInteger(0)
+        var enableResult: ModuleActionResult = ModuleActionResult(true)
+        var scopeResult: ModuleActionResult = ModuleActionResult(true)
+        var rebootResult: Boolean = true
+        val enableCalls = ArrayList<Pair<String, Boolean>>()
+        val scopeCalls = ArrayList<Pair<String, List<String>>>()
+        val rebootCalls = AtomicInteger(0)
+
+        override suspend fun scan(rootActive: Boolean): XposedModuleScan {
+            scanCalls.add(rootActive)
+            return scanResult
+        }
+
+        override suspend fun connect(
+            softReboot: Boolean,
+            onLog: (LogLevel, String) -> Unit,
+        ): XposedModuleConnectResult {
+            connectCalls.incrementAndGet()
+            onLog(LogLevel.INFO, "fake connect log")
+            return connectResult
+        }
+
+        override suspend fun setModuleEnabled(packageName: String, enabled: Boolean): ModuleActionResult {
+            enableCalls.add(packageName to enabled)
+            return enableResult
+        }
+
+        override suspend fun setModuleScopes(packageName: String, scopes: List<String>): ModuleActionResult {
+            scopeCalls.add(packageName to scopes)
+            return scopeResult
+        }
+
+        override suspend fun softReboot(): Boolean {
+            rebootCalls.incrementAndGet()
+            return rebootResult
+        }
+    }
+
+    private fun modulesViewModel(
+        controller: FakeModulesController,
+        provider: DeviceInfoProvider = FakeDeviceInfoProvider(),
+        scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+    ): RootViewModel = RootViewModel(
+        engine = ManualEngine(),
+        deviceInfoProvider = provider,
+        settingsStore = InMemorySettingsStore(),
+        scopeOverride = scope,
+        clock = { 1_000L },
+        moduleController = controller,
+    )
+
+    @Test
+    fun `refreshModules without root lists modules and leaves vector state unknown`() {
+        val controller = FakeModulesController()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = modulesViewModel(controller, scope = scope)
+
+        vm.refreshModules()
+        awaitState(vm) { it.modules.phase == ModulesPhase.READY }
+        assertEquals(listOf(false), controller.scanCalls)
+        val modules = vm.state.value.modules
+        assertEquals(1, modules.modules.size)
+        assertEquals("OriginHooks", modules.modules.single().displayName)
+        assertNull(modules.vectorAvailable)
+        scope.cancel()
+    }
+
+    @Test
+    fun `connectModules is rejected without active root`() {
+        val controller = FakeModulesController()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = modulesViewModel(controller, scope = scope)
+
+        vm.connectModules()
+        assertEquals(0, controller.connectCalls.get())
+        assertTrue(vm.state.value.logs.any { it.level == LogLevel.WARN && it.text.contains("Root is not active") })
+        scope.cancel()
+    }
+
+    @Test
+    fun `connectModules publishes done summary and log lines`() {
+        val controller = FakeModulesController(
+            scanResult = XposedModuleScan(
+                modules = listOf(
+                    XposedModule(
+                        packageName = "io.github.doctor1911.originhooks",
+                        displayName = "OriginHooks",
+                        requestedScopes = listOf("android", "com.android.systemui"),
+                        enabledInVector = false,
+                        assignedScopes = emptyList(),
+                    ),
+                ),
+                vectorAvailable = true,
+            ),
+        )
+        val provider = FakeDeviceInfoProvider(FakeDeviceInfoProvider().info.copy(rootActive = true))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = modulesViewModel(controller, provider, scope)
+
+        vm.refreshDevice()
+        awaitState(vm) { it.isRootActive }
+        vm.refreshModules()
+        awaitState(vm) { it.modules.phase == ModulesPhase.READY && it.modules.vectorAvailable == true }
+        assertEquals(listOf(true), controller.scanCalls)
+
+        vm.connectModules()
+        awaitState(vm) { it.modules.phase == ModulesPhase.DONE }
+        val modules = vm.state.value.modules
+        assertEquals(1, modules.appliedModules)
+        assertEquals(2, modules.addedScopes)
+        assertTrue(modules.rebootRequested)
+        assertNull(modules.error)
+        assertEquals(1, controller.connectCalls.get())
+        assertTrue(vm.state.value.logs.any { it.text.contains("fake connect log") })
+        assertTrue(vm.state.value.logs.any { it.level == LogLevel.SUCCESS && it.text.contains("Modules connected") })
+        scope.cancel()
+    }
+
+    private val activeScan = XposedModuleScan(
+        modules = listOf(
+            XposedModule(
+                packageName = "io.github.doctor1911.originhooks",
+                displayName = "OriginHooks",
+                requestedScopes = listOf("android", "com.android.systemui", "com.vivo.aod"),
+                enabledInVector = false,
+                assignedScopes = listOf("android"),
+            ),
+        ),
+        vectorAvailable = true,
+        vectorVersion = "2.2 · API 102",
+    )
+
+    private fun rootActiveModulesVm(controller: FakeModulesController, scope: CoroutineScope): RootViewModel {
+        val provider = FakeDeviceInfoProvider(FakeDeviceInfoProvider().info.copy(rootActive = true))
+        val vm = modulesViewModel(controller, provider, scope)
+        vm.refreshDevice()
+        awaitState(vm) { it.isRootActive }
+        vm.refreshModules()
+        awaitState(vm) { it.modules.phase == ModulesPhase.READY && it.modules.vectorAvailable == true }
+        return vm
+    }
+
+    @Test
+    fun `setModuleEnabled updates module status and marks pending reboot`() {
+        val controller = FakeModulesController(scanResult = activeScan)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = rootActiveModulesVm(controller, scope)
+
+        vm.setModuleEnabled("io.github.doctor1911.originhooks", true)
+        awaitState(vm) {
+            it.modules.busyPackage == null && it.modules.modules.single().enabledInVector == true
+        }
+        assertTrue(vm.state.value.modules.pendingReboot)
+        assertEquals(listOf("io.github.doctor1911.originhooks" to true), controller.enableCalls)
+        assertTrue(vm.state.value.logs.any { it.text.contains("Enabled io.github.doctor1911.originhooks in Vector") })
+        scope.cancel()
+    }
+
+    @Test
+    fun `setModuleEnabled failure stores lastActionError and keeps state`() {
+        val controller = FakeModulesController(scanResult = activeScan).apply {
+            enableResult = ModuleActionResult(false, "module not found")
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = rootActiveModulesVm(controller, scope)
+
+        vm.setModuleEnabled("io.github.doctor1911.originhooks", true)
+        awaitState(vm) { it.modules.lastActionError == "module not found" }
+        assertEquals(false, vm.state.value.modules.modules.single().enabledInVector)
+        assertNull(vm.state.value.modules.busyPackage)
+        assertFalse(vm.state.value.modules.pendingReboot)
+        scope.cancel()
+    }
+
+    @Test
+    fun `setModuleScopes overwrites assigned scopes and marks pending reboot`() {
+        val controller = FakeModulesController(scanResult = activeScan)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = rootActiveModulesVm(controller, scope)
+
+        val desired = listOf("android", "com.android.systemui", "com.android.settings")
+        vm.setModuleScopes("io.github.doctor1911.originhooks", desired)
+        awaitState(vm) {
+            it.modules.busyPackage == null &&
+                it.modules.modules.single().assignedScopes == desired
+        }
+        assertEquals(listOf("io.github.doctor1911.originhooks" to desired), controller.scopeCalls)
+        assertTrue(vm.state.value.modules.pendingReboot)
+        scope.cancel()
+    }
+
+    @Test
+    fun `setModuleScopes failure stores lastActionError`() {
+        val controller = FakeModulesController(scanResult = activeScan).apply {
+            scopeResult = ModuleActionResult(false, "beyond static scope")
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = rootActiveModulesVm(controller, scope)
+
+        vm.setModuleScopes("io.github.doctor1911.originhooks", listOf("com.extra"))
+        awaitState(vm) { it.modules.lastActionError == "beyond static scope" }
+        assertEquals(listOf("android"), vm.state.value.modules.modules.single().assignedScopes)
+        assertFalse(vm.state.value.modules.pendingReboot)
+        scope.cancel()
+    }
+
+    @Test
+    fun `rebootAndroid calls controller and clears pending reboot`() {
+        val controller = FakeModulesController(scanResult = activeScan)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = rootActiveModulesVm(controller, scope)
+        vm.setModuleEnabled("io.github.doctor1911.originhooks", true)
+        awaitState(vm) { it.modules.modules.single().enabledInVector == true && it.modules.busyPackage == null }
+        assertTrue(vm.state.value.modules.pendingReboot)
+
+        vm.rebootAndroid()
+        awaitState(vm) { !it.modules.rebooting && it.modules.rebootRequested }
+        assertEquals(1, controller.rebootCalls.get())
+        assertFalse(vm.state.value.modules.pendingReboot)
+        assertTrue(vm.state.value.logs.any { it.text.contains("Soft reboot requested") })
+        scope.cancel()
+    }
+
+    @Test
+    fun `rebootAndroid is rejected without root`() {
+        val controller = FakeModulesController()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = modulesViewModel(controller, scope = scope)
+
+        vm.rebootAndroid()
+        assertEquals(0, controller.rebootCalls.get())
+        assertTrue(vm.state.value.logs.any { it.level == LogLevel.WARN && it.text.contains("Root is not active") })
+        scope.cancel()
+    }
+
+    @Test
+    fun `connectModules stores failures as error state`() {
+        val controller = FakeModulesController(
+            scanResult = XposedModuleScan(
+                modules = listOf(XposedModule("com.LiquidVivo", "LiquidVivo", listOf("android"))),
+                vectorAvailable = true,
+            ),
+            connectResult = XposedModuleConnectResult(
+                appliedModules = 0,
+                addedScopes = 0,
+                rebootRequested = false,
+                failures = listOf("LiquidVivo: enable failed"),
+            ),
+        )
+        val provider = FakeDeviceInfoProvider(FakeDeviceInfoProvider().info.copy(rootActive = true))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = modulesViewModel(controller, provider, scope)
+
+        vm.refreshDevice()
+        awaitState(vm) { it.isRootActive }
+        vm.refreshModules()
+        awaitState(vm) { it.modules.phase == ModulesPhase.READY }
+        vm.connectModules()
+        awaitState(vm) { it.modules.phase == ModulesPhase.ERROR }
+        assertEquals("LiquidVivo: enable failed", vm.state.value.modules.error)
         scope.cancel()
     }
 }

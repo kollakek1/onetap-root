@@ -230,4 +230,60 @@
     <string name="ot_history_empty_text">Completed One Tap Root runs will appear here.</string>
     <string name="ot_history_clear">Clear history</string>
     <string name="ot_history_item_failed_stage">Step: %1$s</string>
+
+    <!-- Xposed modules -->
+    <string name="ot_modules_title">Xposed modules</string>
+    <string name="ot_modules_desc">Enable installed modules in Vector, grant the scopes they request and cleanly soft-reboot. Tweak switches inside the modules are not changed.</string>
+    <string name="ot_modules_empty">No supported Xposed modules installed</string>
+    <string name="ot_modules_loading">Scanning modules…</string>
+    <string name="ot_modules_refresh">Rescan</string>
+    <string name="ot_modules_root_required">Run One Tap Root first — root is required to enable modules in Vector and add scopes.</string>
+    <string name="ot_modules_vector_missing">Vector (LSPosed) was not found on the device.</string>
+    <string name="ot_modules_action_connect">Connect to system</string>
+    <string name="ot_modules_action_connecting">Connecting…</string>
+    <string name="ot_modules_enabled_status">in Vector · %1$d/%2$d scopes</string>
+    <string name="ot_modules_disabled_status">not enabled in Vector</string>
+    <string name="ot_modules_unknown_status">Vector status unknown</string>
+    <string name="ot_modules_scopes_requested">%1$d scopes requested</string>
+    <string name="ot_modules_done">Done: %1$d modules, +%2$d scopes</string>
+    <string name="ot_modules_rebooting">Soft reboot is starting — root and AOD stay active.</string>
+    <string name="ot_modules_done_no_reboot">Done. Reboot Android userspace to apply the changes.</string>
+    <string name="ot_modules_failed">Setup failed: %1$s</string>
+
+    <!-- Xposed module manager -->
+    <string name="ot_nav_modules">Modules</string>
+    <string name="ot_modules_manage_subtitle">Enable modules in Vector, edit scopes and apply changes.</string>
+    <string name="ot_modules_open_manage">Manage modules</string>
+    <string name="ot_modules_vector_title">Vector (LSPosed)</string>
+    <string name="ot_modules_vector_version">Vector %1$s</string>
+    <string name="ot_modules_root_active">Root active</string>
+    <string name="ot_modules_root_inactive">Root required</string>
+    <string name="ot_modules_root_inactive_desc">Run One Tap Root on the Home tab to manage Vector modules and scopes.</string>
+    <string name="ot_modules_vector_missing_desc">Vector CLI was not found at /data/adb/modules/zygisk_vector.</string>
+    <string name="ot_modules_enabled_in_vector">Enabled in Vector</string>
+    <string name="ot_modules_disabled_in_vector">Disabled in Vector</string>
+    <string name="ot_modules_scopes_summary">Scopes: %1$d · requested %2$d</string>
+    <string name="ot_modules_static_scope_note">Scope is fixed in module metadata (staticScope): only requested apps can be selected.</string>
+    <string name="ot_modules_action_edit_scopes">Configure scopes</string>
+    <string name="ot_modules_action_grant_requested">Grant requested (%1$d)</string>
+    <string name="ot_modules_soft_reboot">Soft reboot</string>
+    <string name="ot_modules_soft_rebooting">Rebooting…</string>
+    <string name="ot_modules_pending_reboot">Changes are saved in Vector. Soft reboot to inject modules into running system processes — root and AOD are preserved.</string>
+    <string name="ot_modules_connect_all">Connect all modules to system</string>
+    <string name="ot_modules_scope_dialog_title">Scope · %1$s</string>
+    <string name="ot_modules_scope_desc_dynamic">Choose the apps the module should be injected into. Saved to Vector; a soft reboot is needed to apply.</string>
+    <string name="ot_modules_scope_desc_static">This module fixes its scope in metadata (staticScope): only the apps it requested can be selected.</string>
+    <string name="ot_modules_scope_search">Search apps or packages</string>
+    <string name="ot_modules_scope_selected">Selected: %1$d</string>
+    <string name="ot_modules_scope_reset_requested">Requested only</string>
+    <string name="ot_modules_scope_clear">Clear</string>
+    <string name="ot_modules_scope_section_requested">Requested by module (%1$d)</string>
+    <string name="ot_modules_scope_section_all">All apps</string>
+    <string name="ot_modules_scope_not_installed">not installed</string>
+    <string name="ot_modules_scope_system_framework">System Framework (android)</string>
+    <string name="ot_modules_scope_cancel">Cancel</string>
+    <string name="ot_modules_scope_save">Save (%1$d)</string>
+    <string name="ot_modules_scope_no_results">Nothing found</string>
+    <string name="ot_modules_action_failed">Action failed: %1$s</string>
+    <string name="ot_modules_root_needed_action">Root is required for this action.</string>
 </resources>

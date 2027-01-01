@@ -31,6 +31,7 @@ class OneTapStrings(
     val appName: String get() = resources.getString(R.string.ot_app_name)
     val tagline: String get() = resources.getString(R.string.ot_tagline)
     val navHome: String get() = resources.getString(R.string.ot_nav_home)
+    val navModules: String get() = resources.getString(R.string.ot_nav_modules)
     val navHistory: String get() = resources.getString(R.string.ot_nav_history)
     val navSettings: String get() = resources.getString(R.string.ot_nav_settings)
     val navAbout: String get() = resources.getString(R.string.ot_nav_about)
@@ -218,6 +219,60 @@ class OneTapStrings(
     val aboutDisclaimerTitle: String get() = resources.getString(R.string.ot_about_disclaimer_title)
     val aboutDisclaimerBody: String get() = resources.getString(R.string.ot_about_disclaimer_body)
 
+    // ---- Xposed modules ----
+    val modulesTitle: String get() = resources.getString(R.string.ot_modules_title)
+    val modulesDesc: String get() = resources.getString(R.string.ot_modules_desc)
+    val modulesEmpty: String get() = resources.getString(R.string.ot_modules_empty)
+    val modulesLoading: String get() = resources.getString(R.string.ot_modules_loading)
+    val modulesRefresh: String get() = resources.getString(R.string.ot_modules_refresh)
+    val modulesRootRequired: String get() = resources.getString(R.string.ot_modules_root_required)
+    val modulesVectorMissing: String get() = resources.getString(R.string.ot_modules_vector_missing)
+    val modulesActionConnect: String get() = resources.getString(R.string.ot_modules_action_connect)
+    val modulesActionConnecting: String get() = resources.getString(R.string.ot_modules_action_connecting)
+    val modulesEnabledStatusTemplate: String get() = resources.getString(R.string.ot_modules_enabled_status)
+    val modulesDisabledStatus: String get() = resources.getString(R.string.ot_modules_disabled_status)
+    val modulesUnknownStatus: String get() = resources.getString(R.string.ot_modules_unknown_status)
+    val modulesScopesRequestedTemplate: String get() = resources.getString(R.string.ot_modules_scopes_requested)
+    val modulesDoneTemplate: String get() = resources.getString(R.string.ot_modules_done)
+    val modulesRebooting: String get() = resources.getString(R.string.ot_modules_rebooting)
+    val modulesDoneNoReboot: String get() = resources.getString(R.string.ot_modules_done_no_reboot)
+    val modulesFailedTemplate: String get() = resources.getString(R.string.ot_modules_failed)
+
+    // ---- Xposed module manager ----
+    val modulesManageSubtitle: String get() = resources.getString(R.string.ot_modules_manage_subtitle)
+    val modulesOpenManage: String get() = resources.getString(R.string.ot_modules_open_manage)
+    val modulesVectorTitle: String get() = resources.getString(R.string.ot_modules_vector_title)
+    val modulesRootActive: String get() = resources.getString(R.string.ot_modules_root_active)
+    val modulesRootInactive: String get() = resources.getString(R.string.ot_modules_root_inactive)
+    val modulesRootInactiveDesc: String get() = resources.getString(R.string.ot_modules_root_inactive_desc)
+    val modulesVectorMissingDesc: String get() = resources.getString(R.string.ot_modules_vector_missing_desc)
+    val modulesEnabledInVector: String get() = resources.getString(R.string.ot_modules_enabled_in_vector)
+    val modulesDisabledInVector: String get() = resources.getString(R.string.ot_modules_disabled_in_vector)
+    val modulesScopesSummaryTemplate: String get() = resources.getString(R.string.ot_modules_scopes_summary)
+    val modulesStaticScopeNote: String get() = resources.getString(R.string.ot_modules_static_scope_note)
+    val modulesActionEditScopes: String get() = resources.getString(R.string.ot_modules_action_edit_scopes)
+    val modulesActionGrantRequestedTemplate: String get() = resources.getString(R.string.ot_modules_action_grant_requested)
+    val modulesSoftReboot: String get() = resources.getString(R.string.ot_modules_soft_reboot)
+    val modulesSoftRebooting: String get() = resources.getString(R.string.ot_modules_soft_rebooting)
+    val modulesPendingReboot: String get() = resources.getString(R.string.ot_modules_pending_reboot)
+    val modulesConnectAll: String get() = resources.getString(R.string.ot_modules_connect_all)
+    val modulesScopeDialogTitleTemplate: String get() = resources.getString(R.string.ot_modules_scope_dialog_title)
+    val modulesScopeDescDynamic: String get() = resources.getString(R.string.ot_modules_scope_desc_dynamic)
+    val modulesScopeDescStatic: String get() = resources.getString(R.string.ot_modules_scope_desc_static)
+    val modulesScopeSearch: String get() = resources.getString(R.string.ot_modules_scope_search)
+    val modulesScopeSelectedTemplate: String get() = resources.getString(R.string.ot_modules_scope_selected)
+    val modulesScopeResetRequested: String get() = resources.getString(R.string.ot_modules_scope_reset_requested)
+    val modulesScopeClear: String get() = resources.getString(R.string.ot_modules_scope_clear)
+    val modulesScopeSectionRequestedTemplate: String get() = resources.getString(R.string.ot_modules_scope_section_requested)
+    val modulesScopeSectionAll: String get() = resources.getString(R.string.ot_modules_scope_section_all)
+    val modulesScopeNotInstalled: String get() = resources.getString(R.string.ot_modules_scope_not_installed)
+    val modulesScopeSystemFramework: String get() = resources.getString(R.string.ot_modules_scope_system_framework)
+    val modulesScopeCancel: String get() = resources.getString(R.string.ot_modules_scope_cancel)
+    val modulesScopeSaveTemplate: String get() = resources.getString(R.string.ot_modules_scope_save)
+    val modulesScopeNoResults: String get() = resources.getString(R.string.ot_modules_scope_no_results)
+    val modulesActionFailedTemplate: String get() = resources.getString(R.string.ot_modules_action_failed)
+    val modulesRootNeededAction: String get() = resources.getString(R.string.ot_modules_root_needed_action)
+
     // ---- History ----
     val historyEmptyTitle: String get() = resources.getString(R.string.ot_history_empty_title)
     val historyEmptyText: String get() = resources.getString(R.string.ot_history_empty_text)
@@ -260,6 +315,42 @@ class OneTapStrings(
 
     fun logLinesCount(count: Int): String =
         resources.getString(R.string.ot_log_lines_count, count)
+
+    fun modulesScopeStatus(assigned: Int, total: Int): String =
+        String.format(locale, modulesEnabledStatusTemplate, assigned, total)
+
+    fun modulesScopesRequested(count: Int): String =
+        String.format(locale, modulesScopesRequestedTemplate, count)
+
+    fun modulesVectorVersion(version: String): String =
+        String.format(locale, resources.getString(R.string.ot_modules_vector_version), version)
+
+    fun modulesScopesSummary(assigned: Int, requested: Int): String =
+        String.format(locale, modulesScopesSummaryTemplate, assigned, requested)
+
+    fun modulesGrantRequested(count: Int): String =
+        String.format(locale, modulesActionGrantRequestedTemplate, count)
+
+    fun modulesScopeDialogTitle(moduleName: String): String =
+        String.format(locale, modulesScopeDialogTitleTemplate, moduleName)
+
+    fun modulesScopeSelected(count: Int): String =
+        String.format(locale, modulesScopeSelectedTemplate, count)
+
+    fun modulesScopeSectionRequested(count: Int): String =
+        String.format(locale, modulesScopeSectionRequestedTemplate, count)
+
+    fun modulesScopeSave(count: Int): String =
+        String.format(locale, modulesScopeSaveTemplate, count)
+
+    fun modulesActionFailed(error: String): String =
+        String.format(locale, modulesActionFailedTemplate, error)
+
+    fun modulesDone(applied: Int, added: Int): String =
+        String.format(locale, modulesDoneTemplate, applied, added)
+
+    fun modulesFailed(error: String): String =
+        String.format(locale, modulesFailedTemplate, error)
 
     /** Formats a duration as "850 ms" or "1.4 s" using the app language's decimal separator. */
     fun formatDuration(millis: Long): String {

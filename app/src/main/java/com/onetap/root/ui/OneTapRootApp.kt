@@ -50,6 +50,7 @@ import com.onetap.root.ui.previews.PreviewData
 import com.onetap.root.ui.screens.AboutScreen
 import com.onetap.root.ui.screens.HistoryScreen
 import com.onetap.root.ui.screens.HomeScreen
+import com.onetap.root.ui.screens.ModulesScreen
 import com.onetap.root.ui.screens.SettingsScreen
 import com.onetap.root.ui.screens.ShizukuSetupScreen
 import com.onetap.root.ui.text.LocalStrings
@@ -57,10 +58,11 @@ import com.onetap.root.ui.theme.OneTapRootTheme
 import kotlinx.coroutines.launch
 
 /** Top-level destinations of the app. SETUP is a full-screen onboarding wizard without bottom nav. */
-private enum class AppDestination { HOME, HISTORY, SETTINGS, ABOUT, SETUP }
+private enum class AppDestination { HOME, MODULES, HISTORY, SETTINGS, ABOUT, SETUP }
 
 private val NavDestinations = listOf(
     AppDestination.HOME,
+    AppDestination.MODULES,
     AppDestination.HISTORY,
     AppDestination.SETTINGS,
     AppDestination.ABOUT,
@@ -141,6 +143,7 @@ fun OneTapRootApp(
                         logExpanded = logExpanded,
                         onLogExpandedChange = { logExpanded = it },
                         onOpenSetup = { destination = AppDestination.SETUP },
+                        onOpenModules = { destination = AppDestination.MODULES },
                         onCopyLog = { text ->
                             clipboard.setText(AnnotatedString(text))
                             scope.launch {
@@ -151,6 +154,13 @@ fun OneTapRootApp(
                                 )
                             }
                         },
+                    )
+
+                    AppDestination.MODULES -> ModulesScreen(
+                        state = state.modules,
+                        actions = actions,
+                        onOpenHome = { destination = AppDestination.HOME },
+                        modifier = Modifier.fillMaxSize(),
                     )
 
                     AppDestination.SETUP -> ShizukuSetupScreen(
@@ -226,6 +236,7 @@ private fun OneTapTopBar(
             } else {
                 Text(
                     text = when (destination) {
+                        AppDestination.MODULES -> strings.navModules
                         AppDestination.HISTORY -> strings.navHistory
                         AppDestination.SETTINGS -> strings.navSettings
                         AppDestination.ABOUT -> strings.navAbout
@@ -268,6 +279,7 @@ private fun OneTapNavigationBar(
         NavDestinations.forEach { destination ->
             val label = when (destination) {
                 AppDestination.HOME -> strings.navHome
+                AppDestination.MODULES -> strings.navModules
                 AppDestination.HISTORY -> strings.navHistory
                 AppDestination.SETTINGS -> strings.navSettings
                 AppDestination.ABOUT -> strings.navAbout
@@ -275,6 +287,7 @@ private fun OneTapNavigationBar(
             }
             val icon: ImageVector = when (destination) {
                 AppDestination.HOME -> OneTapIcons.Home
+                AppDestination.MODULES -> OneTapIcons.AutoAwesome
                 AppDestination.HISTORY -> OneTapIcons.History
                 AppDestination.SETTINGS -> OneTapIcons.Settings
                 AppDestination.ABOUT -> OneTapIcons.Info

@@ -10,6 +10,9 @@ import com.onetap.root.core.data.ShellDeviceInfoProvider
 import com.onetap.root.core.engine.DefaultRootEngine
 import com.onetap.root.core.engine.PayloadContract
 import com.onetap.root.core.engine.RootEngineConfig
+import com.onetap.root.core.modules.AndroidXposedModuleCatalog
+import com.onetap.root.core.modules.AndroidXposedModuleController
+import com.onetap.root.core.modules.VectorModuleCli
 import com.onetap.root.core.shell.ShizukuPermission
 import com.onetap.root.core.shell.ShizukuShellExecutor
 
@@ -56,14 +59,19 @@ object RootCore {
             payload = payload,
             config = RootEngineConfig(workRoot = workRoot),
         )
+        val moduleController = AndroidXposedModuleController(
+            catalog = AndroidXposedModuleCatalog(appContext),
+            cli = VectorModuleCli(shell),
+        )
         return RootViewModel(
             engine = engine,
             // Local Build/Os snapshot keeps the device card populated before Shizuku is granted.
             deviceInfoProvider = ShellDeviceInfoProvider(shell, AndroidLocalDevice.snapshot()),
             settingsStore = settingsStore,
             scopeOverride = null,
-            clock = System::currentTimeMillis,
             shizukuStatusProvider = AndroidShizukuStatusProvider(appContext),
+            moduleController = moduleController,
+            clock = System::currentTimeMillis,
         )
     }
 }

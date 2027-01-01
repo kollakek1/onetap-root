@@ -14,6 +14,8 @@ import com.onetap.root.core.model.AppLanguage
 import com.onetap.root.core.model.AppSettings
 import com.onetap.root.core.model.LogLevel
 import com.onetap.root.core.model.LogLine
+import com.onetap.root.core.model.ModulesPhase
+import com.onetap.root.core.model.ModulesState
 import com.onetap.root.core.model.RootError
 import com.onetap.root.core.model.RootErrorCode
 import com.onetap.root.core.model.RootStage
@@ -23,6 +25,8 @@ import com.onetap.root.core.model.RootUiState
 import com.onetap.root.core.model.ShizukuStage
 import com.onetap.root.core.model.ShizukuState
 import com.onetap.root.core.model.ThemeMode
+import com.onetap.root.core.modules.ModuleActionResult
+import com.onetap.root.core.modules.XposedModuleController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -53,6 +57,7 @@ class RootViewModel internal constructor(
     private val settingsStore: SettingsStore,
     private val scopeOverride: CoroutineScope?,
     private val shizukuStatusProvider: ShizukuStatusProvider = ReadyShizukuStatusProvider,
+    private val moduleController: XposedModuleController? = null,
     private val clock: () -> Long,
 ) : ViewModel() {
 
@@ -61,7 +66,16 @@ class RootViewModel internal constructor(
         engine: RootEngine,
         deviceInfoProvider: DeviceInfoProvider,
         settingsStore: SettingsStore = InMemorySettingsStore(),
-    ) : this(engine, deviceInfoProvider, settingsStore, null, ReadyShizukuStatusProvider, System::currentTimeMillis)
+        moduleController: XposedModuleController? = null,
+    ) : this(
+        engine,
+        deviceInfoProvider,
+        settingsStore,
+        null,
+        ReadyShizukuStatusProvider,
+        moduleController,
+        System::currentTimeMillis,
+    )
 
     private val scope: CoroutineScope
         get() = scopeOverride ?: viewModelScope
@@ -75,6 +89,10 @@ class RootViewModel internal constructor(
     private var refreshJob: Job? = null
     private var shizukuJob: Job? = null
     private var runToken: Long = 0
+    private var modulesRefreshJob: Job? = null
+    private var modulesConnectJob: Job? = null
+    private var modulesActionJob: Job? = null
+    private var modulesToken: Long = 0
 
     /**
      * Re-reads the device snapshot (properties, kernel, SELinux, root state) in the
@@ -216,6 +234,13 @@ class RootViewModel internal constructor(
         runJob = null
         refreshJob?.cancel()
         refreshJob = null
+        modulesRefreshJob?.cancel()
+        modulesRefreshJob = null
+        modulesConnectJob?.cancel()
+        modulesConnectJob = null
+        modulesActionJob?.cancel()
+        modulesActionJob = null
+        modulesToken++
         _state.update { st ->
             st.copy(
                 status = RootStatus.IDLE,
@@ -243,6 +268,294 @@ class RootViewModel internal constructor(
     /** Clears the log console without touching the run state. */
     fun clearLogs() {
         _state.update { it.copy(logs = emptyList()) }
+    }
+
+    /**
+     * Rescans installed Xposed modules. Without an active root session only the installed list
+     * is refreshed (Vector state is unknown until `su` works); with root active the Vector
+     * enable flags and assigned scopes are read as well.
+     */
+    fun refreshModules() {
+        val controller = moduleController ?: return
+        if (_state.value.modules.isBusy) return
+        modulesRefreshJob?.cancel()
+        val token = modulesToken
+        modulesRefreshJob = scope.launch {
+            val rootActive = _state.value.isRootActive
+            _state.update { st ->
+                st.copy(modules = st.modules.copy(phase = ModulesPhase.LOADING, error = null, lastActionError = null))
+            }
+            val scan = try {
+                controller.scan(rootActive)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                if (token == modulesToken) {
+                    val message = "Module scan failed: ${t.message ?: t.javaClass.simpleName}"
+                    _state.update { st ->
+                        st.copy(modules = st.modules.copy(phase = ModulesPhase.ERROR, error = message))
+                    }
+                }
+                return@launch
+            }
+            if (token != modulesToken) return@launch
+            _state.update { st ->
+                st.copy(
+                    modules = ModulesState(
+                        phase = ModulesPhase.READY,
+                        modules = scan.modules,
+                        vectorAvailable = scan.vectorAvailable,
+                        vectorVersion = scan.vectorVersion,
+                        availableScopes = scan.availableScopes,
+                    ),
+                )
+            }
+        }
+    }
+
+    /**
+     * Enables or disables one module in Vector. Requires an active root session and a reachable
+     * Vector CLI; the result is written to the log and reflected in [ModulesState.modules].
+     */
+    fun setModuleEnabled(packageName: String, enabled: Boolean) {
+        val controller = moduleController ?: return
+        val snapshot = _state.value
+        if (!snapshot.isRootActive) {
+            appendLog(LogLevel.WARN, "Root is not active: run One Tap Root before changing Vector modules.")
+            return
+        }
+        if (snapshot.modules.vectorAvailable != true) {
+            appendLog(LogLevel.WARN, "Vector is not available; cannot change $packageName.")
+            return
+        }
+        if (snapshot.modules.isBusy) return
+        modulesRefreshJob?.cancel()
+        modulesConnectJob?.cancel()
+        val token = ++modulesToken
+        _state.update { st ->
+            st.copy(
+                modules = st.modules.copy(
+                    busyPackage = packageName,
+                    lastActionError = null,
+                    error = null,
+                    phase = ModulesPhase.READY,
+                ),
+            )
+        }
+        modulesActionJob = scope.launch {
+            val result = try {
+                controller.setModuleEnabled(packageName, enabled)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                ModuleActionResult(false, t.message ?: t.javaClass.simpleName)
+            }
+            if (token != modulesToken) return@launch
+            if (result.success) {
+                appendLog(LogLevel.INFO, "${if (enabled) "Enabled" else "Disabled"} $packageName in Vector")
+                _state.update { st ->
+                    st.copy(
+                        modules = st.modules.copy(
+                            busyPackage = null,
+                            pendingReboot = true,
+                            lastActionError = null,
+                            modules = st.modules.modules.map { module ->
+                                if (module.packageName == packageName) module.copy(enabledInVector = enabled) else module
+                            },
+                        ),
+                    )
+                }
+            } else {
+                val message = result.message?.takeIf { it.isNotBlank() } ?: "Vector command failed"
+                appendLog(LogLevel.WARN, "Failed to change $packageName: $message")
+                _state.update { st ->
+                    st.copy(modules = st.modules.copy(busyPackage = null, lastActionError = message))
+                }
+            }
+        }
+    }
+
+    /**
+     * Overwrites the Vector scope list of one module with exactly [scopes]. An empty list clears
+     * the scope; a static-scope module only accepts the packages it claims.
+     */
+    fun setModuleScopes(packageName: String, scopes: List<String>) {
+        val controller = moduleController ?: return
+        val snapshot = _state.value
+        if (!snapshot.isRootActive) {
+            appendLog(LogLevel.WARN, "Root is not active: run One Tap Root before editing scopes.")
+            return
+        }
+        if (snapshot.modules.vectorAvailable != true) {
+            appendLog(LogLevel.WARN, "Vector is not available; cannot edit scope of $packageName.")
+            return
+        }
+        if (snapshot.modules.isBusy) return
+        val desired = scopes.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        modulesRefreshJob?.cancel()
+        modulesConnectJob?.cancel()
+        val token = ++modulesToken
+        _state.update { st ->
+            st.copy(
+                modules = st.modules.copy(
+                    busyPackage = packageName,
+                    lastActionError = null,
+                    error = null,
+                    phase = ModulesPhase.READY,
+                ),
+            )
+        }
+        modulesActionJob = scope.launch {
+            val result = try {
+                controller.setModuleScopes(packageName, desired)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                ModuleActionResult(false, t.message ?: t.javaClass.simpleName)
+            }
+            if (token != modulesToken) return@launch
+            if (result.success) {
+                appendLog(LogLevel.INFO, "Scope saved for $packageName (${desired.size} apps)")
+                _state.update { st ->
+                    st.copy(
+                        modules = st.modules.copy(
+                            busyPackage = null,
+                            pendingReboot = true,
+                            lastActionError = null,
+                            modules = st.modules.modules.map { module ->
+                                if (module.packageName == packageName) {
+                                    module.copy(assignedScopes = desired)
+                                } else {
+                                    module
+                                }
+                            },
+                        ),
+                    )
+                }
+            } else {
+                val message = result.message?.takeIf { it.isNotBlank() } ?: "Vector command failed"
+                appendLog(LogLevel.WARN, "Failed to save scope of $packageName: $message")
+                _state.update { st ->
+                    st.copy(modules = st.modules.copy(busyPackage = null, lastActionError = message))
+                }
+            }
+        }
+    }
+
+    /** Requests a clean userspace soft reboot (stale Vector/Zygisk daemons are killed first). */
+    fun rebootAndroid() {
+        val controller = moduleController ?: return
+        val snapshot = _state.value
+        if (!snapshot.isRootActive) {
+            appendLog(LogLevel.WARN, "Root is not active: soft reboot from OneTap requires an active root session.")
+            return
+        }
+        if (snapshot.modules.isBusy) return
+        modulesRefreshJob?.cancel()
+        val token = ++modulesToken
+        appendLog(LogLevel.INFO, "Requesting clean soft reboot…")
+        _state.update { st ->
+            st.copy(
+                modules = st.modules.copy(
+                    rebooting = true,
+                    lastActionError = null,
+                    rebootRequested = false,
+                ),
+            )
+        }
+        modulesActionJob = scope.launch {
+            val requested = try {
+                controller.softReboot()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                false
+            }
+            if (token != modulesToken) return@launch
+            _state.update { st ->
+                st.copy(
+                    modules = st.modules.copy(
+                        rebooting = false,
+                        rebootRequested = requested,
+                        pendingReboot = if (requested) false else st.modules.pendingReboot,
+                        lastActionError = if (requested) null else "Soft reboot command failed",
+                    ),
+                )
+            }
+            appendLog(
+                if (requested) LogLevel.SUCCESS else LogLevel.WARN,
+                if (requested) "Soft reboot requested (root is preserved)" else "Soft reboot failed",
+            )
+        }
+    }
+
+    /**
+     * One-tap "connect modules to system": enables every installed module in Vector, adds the
+     * scopes it requests and requests a clean userspace soft reboot (root + `ro.*` props survive).
+     * Feature switches inside the modules are never touched.
+     */
+    fun connectModules() {
+        val controller = moduleController ?: return
+        val snapshot = _state.value
+        if (!snapshot.isRootActive) {
+            appendLog(LogLevel.WARN, "Root is not active: run One Tap Root before connecting Xposed modules.")
+            return
+        }
+        if (snapshot.modules.isBusy) return
+        if (snapshot.modules.modules.isEmpty()) {
+            appendLog(LogLevel.WARN, "No supported Xposed modules installed.")
+            return
+        }
+        modulesRefreshJob?.cancel()
+        modulesConnectJob?.cancel()
+        val token = ++modulesToken
+        appendLog(LogLevel.INFO, "Connecting Xposed modules to system (Vector enable + scopes + clean soft reboot)…")
+        _state.update { st ->
+            st.copy(
+                modules = st.modules.copy(
+                    phase = ModulesPhase.APPLYING,
+                    error = null,
+                    lastActionError = null,
+                    appliedModules = 0,
+                    addedScopes = 0,
+                    rebootRequested = false,
+                ),
+            )
+        }
+        modulesConnectJob = scope.launch {
+            try {
+                val result = controller.connect(softReboot = true) { level, text -> appendLog(level, text) }
+                if (token != modulesToken) return@launch
+                result.failures.forEach { appendLog(LogLevel.WARN, it) }
+                _state.update { st ->
+                    st.copy(
+                        modules = st.modules.copy(
+                            phase = if (result.failures.isEmpty()) ModulesPhase.DONE else ModulesPhase.ERROR,
+                            appliedModules = result.appliedModules,
+                            addedScopes = result.addedScopes,
+                            rebootRequested = result.rebootRequested,
+                            pendingReboot = result.appliedModules > 0 && !result.rebootRequested,
+                            error = result.failures.takeIf { it.isNotEmpty() }?.joinToString("; "),
+                        ),
+                    )
+                }
+                appendLog(
+                    if (result.failures.isEmpty()) LogLevel.SUCCESS else LogLevel.WARN,
+                    "Modules connected: ${result.appliedModules}, scopes added: ${result.addedScopes}" +
+                        if (result.rebootRequested) ", soft reboot requested" else "",
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                if (token == modulesToken) {
+                    val message = "Module setup failed: ${t.message ?: t.javaClass.simpleName}"
+                    appendLog(LogLevel.ERROR, message)
+                    _state.update { st ->
+                        st.copy(modules = st.modules.copy(phase = ModulesPhase.ERROR, error = message))
+                    }
+                }
+            }
+        }
     }
 
     // ---------------------------------------------------------------- internals
@@ -303,6 +616,7 @@ class RootViewModel internal constructor(
                     "Root active (temporary until reboot)" + if (idLine != null) ": $idLine" else "",
                 )
                 refreshDevice()
+                refreshModules()
             }
             is RootRunResult.Failure -> {
                 val error = result.error

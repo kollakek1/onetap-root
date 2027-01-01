@@ -156,6 +156,8 @@ data class RootUiState(
     /** True after the UI dismissed the result card (`RootViewModel.dismissResult()`). */
     val resultDismissed: Boolean = false,
     val settings: AppSettings = AppSettings(),
+    /** Xposed modules detected on the device and their "connect to system" flow state. */
+    val modules: ModulesState = ModulesState(),
 ) {
     val isRunning: Boolean
         get() = status == RootStatus.RUNNING

@@ -9,11 +9,21 @@
     <uses-permission
         android:name="android.permission.INTERACT_ACROSS_USERS_FULL"
         tools:ignore="ProtectedPermissions" />
+    <!-- Scope picker lists all installed apps (sideloaded manager, no Play policy restrictions). -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
 
     <!-- Android 11+ package visibility: detect Shizuku and KernelSU manager. -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
         <package android:name="me.weishu.kernelsu" />
+        <!-- Known Xposed modules that OneTap Root can connect to the system (Vector). -->
+        <package android:name="io.github.doctor1911.originhooks" />
+        <package android:name="com.LiquidVivo" />
+        <package android:name="zrx.zeroxware.originRE" />
+        <package android:name="io.fyndae.originglass" />
+        <package android:name="io.github.kailashrs.oritweaks" />
     </queries>
 
     <application
