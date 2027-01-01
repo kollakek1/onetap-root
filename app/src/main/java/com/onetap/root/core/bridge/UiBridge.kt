@@ -116,15 +116,30 @@ object UiBridge {
         )
     }
 
-    /** Maps core settings into the UI's [AppPreferences]; [dynamicColor] is host-owned. */
-    fun toAppPreferences(settings: AppSettings, dynamicColor: Boolean = true): AppPreferences =
+    /**
+     * Maps core settings into the UI's [AppPreferences]. [dynamicColor] and
+     * [notificationPermissionGranted] are host-owned runtime facts.
+     */
+    fun toAppPreferences(
+        settings: AppSettings,
+        dynamicColor: Boolean = true,
+        notificationPermissionGranted: Boolean = true,
+    ): AppPreferences =
         AppPreferences(
             themeMode = toUiThemeMode(settings.themeMode),
             dynamicColor = dynamicColor,
             language = toUiLanguage(settings.language),
+            autoRootOnBoot = settings.autoRootOnBoot,
+            softRebootAfterRoot = settings.softRebootAfterRoot,
+            notificationPermissionGranted = notificationPermissionGranted,
         )
 
-    /** Builds [OneTapRootActions] bound to [viewModel]; host callbacks can override defaults. */
+    /**
+     * Builds [OneTapRootActions] bound to [viewModel]; host callbacks can override defaults.
+     *
+     * When [onAutoRootOnBootChange] is supplied the host owns applying the toggle (it must call
+     * `viewModel.setAutoRootOnBoot` itself); the default binds straight to the ViewModel.
+     */
     fun actions(
         viewModel: RootViewModel,
         onClearHistory: () -> Unit = {},
@@ -132,6 +147,8 @@ object UiBridge {
         onThemeModeChange: ((UiThemeMode) -> Unit)? = null,
         onLanguageChange: ((UiLanguage) -> Unit)? = null,
         onRequestShizukuPermission: () -> Unit = {},
+        onAutoRootOnBootChange: ((Boolean) -> Unit)? = null,
+        onSoftRebootAfterRootChange: ((Boolean) -> Unit)? = null,
     ): OneTapRootActions = OneTapRootActions(
         onStartRoot = viewModel::startRoot,
         onCancelRoot = viewModel::cancel,
@@ -142,6 +159,8 @@ object UiBridge {
         onThemeModeChange = onThemeModeChange ?: { viewModel.setThemeMode(toCoreThemeMode(it)) },
         onDynamicColorChange = onDynamicColorChange,
         onLanguageChange = onLanguageChange ?: { viewModel.setLanguage(toCoreLanguage(it)) },
+        onAutoRootOnBootChange = onAutoRootOnBootChange ?: viewModel::setAutoRootOnBoot,
+        onSoftRebootAfterRootChange = onSoftRebootAfterRootChange ?: viewModel::setSoftRebootAfterRoot,
         onRequestShizukuPermission = onRequestShizukuPermission,
         onRefreshShizuku = viewModel::refreshShizuku,
         onRefreshModules = viewModel::refreshModules,

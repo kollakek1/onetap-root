@@ -1,14 +1,20 @@
 package com.onetap.root.core
 
 import android.content.Context
+import com.onetap.root.core.auto.AutoRootMarkerStore
+import com.onetap.root.core.auto.SharedPreferencesAutoRootMarkerStore
 import com.onetap.root.core.data.AndroidLocalDevice
 import com.onetap.root.core.data.AndroidShizukuStatusProvider
 import com.onetap.root.core.data.AssetPayloadSource
+import com.onetap.root.core.data.DeviceInfoProvider
+import com.onetap.root.core.data.RootSessionStore
 import com.onetap.root.core.data.SettingsStore
 import com.onetap.root.core.data.SharedPreferencesRootSessionStore
 import com.onetap.root.core.data.SharedPreferencesSettingsStore
 import com.onetap.root.core.data.ShellDeviceInfoProvider
+import com.onetap.root.core.data.ShizukuStatusProvider
 import com.onetap.root.core.engine.DefaultRootEngine
+import com.onetap.root.core.engine.RootEngine
 import com.onetap.root.core.engine.PayloadContract
 import com.onetap.root.core.engine.RootEngineConfig
 import com.onetap.root.core.modules.AndroidRootGrantController
@@ -79,4 +85,44 @@ object RootCore {
             clock = System::currentTimeMillis,
         )
     }
+
+    /**
+     * Production dependencies of the auto-root foreground service ([com.onetap.root.core.auto.AutoRootService]).
+     * The engine is built exactly like [createViewModel] (same asset payload dir and work root);
+     * the soft-reboot lambda runs the same clean userspace soft reboot as the manual Modules action.
+     */
+    fun createAutoRootDependencies(context: Context): AutoRootDependencies {
+        val appContext = context.applicationContext
+        val shell = ShizukuShellExecutor()
+        val payload = AssetPayloadSource(appContext.assets, PayloadContract.ASSET_DIR)
+        val engine = DefaultRootEngine(
+            shell = shell,
+            payload = payload,
+            config = RootEngineConfig(workRoot = PayloadContract.DEFAULT_ROOT),
+        )
+        val vectorCli = VectorModuleCli(shell)
+        return AutoRootDependencies(
+            settingsStore = SharedPreferencesSettingsStore(appContext),
+            rootSessionStore = SharedPreferencesRootSessionStore(appContext),
+            shizukuStatusProvider = AndroidShizukuStatusProvider(appContext),
+            deviceInfoProvider = ShellDeviceInfoProvider(shell, AndroidLocalDevice.snapshot()),
+            rootEngine = engine,
+            softReboot = { vectorCli.cleanSoftReboot().requested },
+            markerStore = SharedPreferencesAutoRootMarkerStore(appContext),
+            clock = System::currentTimeMillis,
+        )
+    }
 }
+
+/** Production wiring consumed by [com.onetap.root.core.auto.AutoRootService]. */
+class AutoRootDependencies(
+    val settingsStore: SettingsStore,
+    val rootSessionStore: RootSessionStore,
+    val shizukuStatusProvider: ShizukuStatusProvider,
+    val deviceInfoProvider: DeviceInfoProvider,
+    val rootEngine: RootEngine,
+    /** Clean userspace soft reboot through Shizuku root shell; true when it was requested. */
+    val softReboot: suspend () -> Boolean,
+    val markerStore: AutoRootMarkerStore,
+    val clock: () -> Long,
+)

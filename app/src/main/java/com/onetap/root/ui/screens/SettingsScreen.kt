@@ -45,8 +45,9 @@ import com.onetap.root.ui.theme.OneTapSpacing
 import com.onetap.root.ui.theme.isDynamicColorAvailable
 
 /**
- * Settings: appearance (theme mode + Material You dynamic color), language (applied immediately)
- * and security notes. Stateless — the host persists preferences and feeds them back.
+ * Settings: appearance (theme mode + Material You dynamic color), language (applied immediately),
+ * automation (auto root after reboot + soft reboot after root, both opt-in / off by default) and
+ * security notes. Stateless — the host persists preferences and feeds them back.
  */
 @Composable
 fun SettingsScreen(
@@ -54,6 +55,8 @@ fun SettingsScreen(
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
+    onAutoRootOnBootChange: (Boolean) -> Unit = {},
+    onSoftRebootAfterRootChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalStrings.current
@@ -154,6 +157,63 @@ fun SettingsScreen(
                 )
             }
 
+            // ---- Automation (opt-in, both off by default) ----
+            Spacer(Modifier.size(OneTapSpacing.micro))
+            SectionHeader(
+                title = strings.settingsAutomation,
+                icon = OneTapIcons.Restart,
+            )
+
+            SettingsGroupCard {
+                SettingRow(
+                    title = strings.settingsAutoRoot,
+                    subtitle = if (preferences.notificationPermissionGranted) {
+                        strings.settingsAutoRootDesc
+                    } else {
+                        strings.settingsAutoRootDesc + "\n" + strings.settingsAutoRootNotificationsOff
+                    },
+                    icon = OneTapIcons.Bolt,
+                    modifier = Modifier.toggleable(
+                        value = preferences.autoRootOnBoot,
+                        role = Role.Switch,
+                        onValueChange = onAutoRootOnBootChange,
+                    ),
+                    trailing = {
+                        Switch(
+                            checked = preferences.autoRootOnBoot,
+                            onCheckedChange = null,
+                        )
+                    },
+                )
+                SettingDivider()
+                SettingRow(
+                    title = strings.settingsSoftReboot,
+                    subtitle = strings.settingsSoftRebootDesc,
+                    icon = OneTapIcons.Restart,
+                    modifier = Modifier.toggleable(
+                        value = preferences.softRebootAfterRoot,
+                        role = Role.Switch,
+                        onValueChange = onSoftRebootAfterRootChange,
+                    ),
+                    trailing = {
+                        Switch(
+                            checked = preferences.softRebootAfterRoot,
+                            onCheckedChange = null,
+                        )
+                    },
+                )
+            }
+
+            WarningCard(
+                title = strings.settingsAutoRootHintTitle,
+                messages = listOf(
+                    strings.settingsAutoRootHintShizuku,
+                    strings.settingsAutoRootHintAutostart,
+                ),
+                tone = WarningTone.INFO,
+                icon = OneTapIcons.Info,
+            )
+
             // ---- Security notes ----
             Spacer(Modifier.size(OneTapSpacing.micro))
             WarningCard(
@@ -240,20 +300,29 @@ private fun PaletteSwatches(modifier: Modifier = Modifier) {
     }
 }
 
-@Preview(name = "Settings · RU · light", showBackground = true, widthDp = 400, heightDp = 1000, locale = "ru")
+@Preview(name = "Settings · RU · light", showBackground = true, widthDp = 400, heightDp = 1500, locale = "ru")
 @Composable
 private fun SettingsLightPreview() {
     OneTapPreview(darkTheme = false, language = AppLanguage.RU) {
         SettingsScreen(
-            preferences = AppPreferences(themeMode = ThemeMode.SYSTEM, dynamicColor = true, language = AppLanguage.RU),
+            preferences = AppPreferences(
+                themeMode = ThemeMode.SYSTEM,
+                dynamicColor = true,
+                language = AppLanguage.RU,
+                autoRootOnBoot = true,
+                softRebootAfterRoot = true,
+                notificationPermissionGranted = false,
+            ),
             onThemeModeChange = {},
             onDynamicColorChange = {},
             onLanguageChange = {},
+            onAutoRootOnBootChange = {},
+            onSoftRebootAfterRootChange = {},
         )
     }
 }
 
-@Preview(name = "Settings · RU · dark", showBackground = true, widthDp = 400, heightDp = 1000, locale = "ru")
+@Preview(name = "Settings · RU · dark", showBackground = true, widthDp = 400, heightDp = 1500, locale = "ru")
 @Composable
 private fun SettingsDarkPreview() {
     OneTapPreview(darkTheme = true, language = AppLanguage.RU) {
@@ -262,11 +331,13 @@ private fun SettingsDarkPreview() {
             onThemeModeChange = {},
             onDynamicColorChange = {},
             onLanguageChange = {},
+            onAutoRootOnBootChange = {},
+            onSoftRebootAfterRootChange = {},
         )
     }
 }
 
-@Preview(name = "Settings · EN · light", showBackground = true, widthDp = 400, heightDp = 1000)
+@Preview(name = "Settings · EN · light", showBackground = true, widthDp = 400, heightDp = 1500)
 @Composable
 private fun SettingsEnglishPreview() {
     OneTapPreview(darkTheme = false, language = AppLanguage.EN) {
@@ -275,6 +346,8 @@ private fun SettingsEnglishPreview() {
             onThemeModeChange = {},
             onDynamicColorChange = {},
             onLanguageChange = {},
+            onAutoRootOnBootChange = {},
+            onSoftRebootAfterRootChange = {},
         )
     }
 }

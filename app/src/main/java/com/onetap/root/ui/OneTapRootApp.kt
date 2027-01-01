@@ -190,6 +190,8 @@ fun OneTapRootApp(
                         onThemeModeChange = actions.onThemeModeChange,
                         onDynamicColorChange = actions.onDynamicColorChange,
                         onLanguageChange = actions.onLanguageChange,
+                        onAutoRootOnBootChange = actions.onAutoRootOnBootChange,
+                        onSoftRebootAfterRootChange = actions.onSoftRebootAfterRootChange,
                     )
 
                     AppDestination.ABOUT -> AboutScreen()

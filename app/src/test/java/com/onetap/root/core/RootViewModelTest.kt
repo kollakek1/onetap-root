@@ -1,5 +1,6 @@
 package com.onetap.root.core
 
+import com.onetap.root.core.auto.AutoRootRuntime
 import com.onetap.root.core.data.DeviceInfoProvider
 import com.onetap.root.core.data.FakeDeviceInfoProvider
 import com.onetap.root.core.data.InMemorySettingsStore
@@ -47,6 +48,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -58,6 +60,11 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 class RootViewModelTest {
+
+    @After
+    fun resetAutoRootRuntime() {
+        AutoRootRuntime.reset()
+    }
 
     // ---------------------------------------------------------------- fakes
 
@@ -1035,5 +1042,155 @@ class RootViewModelTest {
         assertTrue(vm.state.value.modules.rebootRequested)
         assertTrue(vm.state.value.logs.any { it.text.contains("Root granted") })
         scope.cancel()
+    }
+
+    // ---------------------------------------------------------------- automation (soft reboot after root)
+
+    private fun automationViewModel(
+        engine: RootEngine,
+        controller: XposedModuleController,
+        settings: AppSettings,
+        store: InMemorySettingsStore = InMemorySettingsStore(settings),
+        provider: FakeDeviceInfoProvider = FakeDeviceInfoProvider(),
+        scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+    ): RootViewModel = RootViewModel(
+        engine = engine,
+        deviceInfoProvider = provider,
+        settingsStore = store,
+        scopeOverride = scope,
+        moduleController = controller,
+        clock = { 1_000L },
+    )
+
+    @Test
+    fun `success triggers soft reboot exactly once when softRebootAfterRoot is enabled`() {
+        val engine = ManualEngine()
+        val controller = FakeModulesController()
+        val provider = FakeDeviceInfoProvider()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = automationViewModel(engine, controller, AppSettings(softRebootAfterRoot = true), provider = provider, scope = scope)
+
+        vm.startRoot()
+        engine.emit(RootEvent.Stage(RootStage.VERIFY, "verifying"))
+        provider.info = provider.info.copy(rootActive = true)
+        engine.finish(RootRunResult.Success("uid=0(root)", "0x23bb000000", true))
+        awaitState(vm) { it.modules.rebootRequested && !it.modules.rebooting }
+
+        val s = vm.state.value
+        assertEquals(RootStatus.SUCCESS, s.status)
+        assertEquals(RootStage.DONE, s.stage)
+        assertEquals(1, controller.rebootCalls.get())
+        assertTrue(s.modules.rebootRequested)
+        assertFalse(s.modules.rebooting)
+        assertNull(s.modules.lastActionError)
+        assertTrue(s.isRootActive)
+        assertTrue(s.logs.any { it.text == "Root obtained. Soft-rebooting Android…" })
+        assertTrue(s.logs.any { it.level == LogLevel.SUCCESS && it.text.contains("Soft reboot requested") })
+        scope.cancel()
+    }
+
+    @Test
+    fun `success does not trigger soft reboot when the setting is off`() {
+        val engine = ManualEngine()
+        val controller = FakeModulesController()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = automationViewModel(engine, controller, AppSettings(softRebootAfterRoot = false), scope = scope)
+
+        vm.startRoot()
+        engine.finish(RootRunResult.Success("uid=0(root)", "0x23bb000000", true))
+        awaitState(vm) { it.status == RootStatus.SUCCESS }
+
+        assertEquals(0, controller.rebootCalls.get())
+        assertFalse(vm.state.value.modules.rebootRequested)
+        assertFalse(vm.state.value.modules.rebooting)
+        assertFalse(vm.state.value.logs.any { it.text.contains("Soft-rebooting Android") })
+        scope.cancel()
+    }
+
+    @Test
+    fun `failure does not trigger soft reboot even when the setting is on`() {
+        val engine = ManualEngine()
+        val controller = FakeModulesController()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = automationViewModel(engine, controller, AppSettings(softRebootAfterRoot = true), scope = scope)
+
+        vm.startRoot()
+        engine.finish(
+            RootRunResult.Failure(
+                RootError(RootErrorCode.PROBE_FAILED, "probe failed", RootStage.CALIBRATION, retryable = true),
+                bootConsumed = false,
+            ),
+        )
+        awaitState(vm) { it.status == RootStatus.ERROR }
+
+        assertEquals(0, controller.rebootCalls.get())
+        assertFalse(vm.state.value.modules.rebootRequested)
+        assertFalse(vm.state.value.logs.any { it.text.contains("Soft-rebooting Android") })
+        scope.cancel()
+    }
+
+    @Test
+    fun `soft reboot failure after success keeps success state and logs a warning`() {
+        val engine = ManualEngine()
+        val controller = FakeModulesController().apply { rebootResult = false }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = automationViewModel(engine, controller, AppSettings(softRebootAfterRoot = true), scope = scope)
+
+        vm.startRoot()
+        engine.finish(RootRunResult.Success("uid=0(root)", "0x23bb000000", true))
+        awaitState(vm) { it.status == RootStatus.SUCCESS && !it.modules.rebooting && it.modules.lastActionError != null }
+
+        val s = vm.state.value
+        assertEquals(RootStatus.SUCCESS, s.status)
+        assertEquals(1, controller.rebootCalls.get())
+        assertFalse(s.modules.rebootRequested)
+        assertEquals("Soft reboot command failed", s.modules.lastActionError)
+        assertTrue(s.logs.any { it.level == LogLevel.WARN && it.text.contains("Soft reboot failed") })
+        scope.cancel()
+    }
+
+    @Test
+    fun `automation toggles update state and persist through the settings store`() {
+        val store = InMemorySettingsStore()
+        val vm = viewModel(ManualEngine(), store = store)
+        assertFalse(vm.state.value.settings.autoRootOnBoot)
+        assertFalse(vm.state.value.settings.softRebootAfterRoot)
+
+        vm.setAutoRootOnBoot(true)
+        vm.setSoftRebootAfterRoot(true)
+        assertTrue(vm.state.value.settings.autoRootOnBoot)
+        assertTrue(vm.state.value.settings.softRebootAfterRoot)
+        assertTrue(store.load().autoRootOnBoot)
+        assertTrue(store.load().softRebootAfterRoot)
+
+        vm.setAutoRootOnBoot(false)
+        assertFalse(vm.state.value.settings.autoRootOnBoot)
+        assertFalse(store.load().autoRootOnBoot)
+        assertTrue(store.load().softRebootAfterRoot)
+        assertEquals(AppLanguage.SYSTEM, store.load().language)
+        assertEquals(ThemeMode.SYSTEM, store.load().themeMode)
+    }
+
+    @Test
+    fun `startRoot is blocked with a warning while an auto root run is active`() {
+        val engine = ManualEngine()
+        val vm = viewModel(engine)
+        assertTrue(AutoRootRuntime.tryBegin())
+        try {
+            vm.startRoot()
+            assertEquals(0, engine.runs.get())
+            assertEquals(RootStatus.IDLE, vm.state.value.status)
+            assertTrue(
+                vm.state.value.logs.any {
+                    it.level == LogLevel.WARN && it.text.contains("Auto root is already running")
+                },
+            )
+        } finally {
+            AutoRootRuntime.end()
+        }
+        // Once the background auto run releases the gate, manual start works again.
+        vm.startRoot()
+        assertEquals(1, engine.runs.get())
+        assertEquals(RootStatus.RUNNING, vm.state.value.status)
     }
 }

@@ -14,6 +14,14 @@
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
+    <!-- Auto root after reboot (opt-in): BOOT_COMPLETED starts a specialUse foreground service
+         that shows exploit progress in a notification. POST_NOTIFICATIONS is requested on
+         Android 13+ when the user enables the toggle; the FGS still runs without it. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
     <!-- Android 11+ package visibility: detect Shizuku and KernelSU manager. -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
@@ -46,6 +54,30 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Auto root after reboot: foreground service (Android 14+ specialUse type) running the
+             exploit pipeline with a low-importance progress notification. Not exported. -->
+        <service
+            android:name=".core.auto.AutoRootService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Temporary root exploit pipeline with progress notification after reboot" />
+        </service>
+
+        <!-- Starts AutoRootService on cold boot only when "Auto root after reboot" is enabled.
+             exported=false is intentional: the protected system BOOT_COMPLETED broadcast is still
+             delivered by the system, other apps cannot spoof it. -->
+        <receiver
+            android:name=".core.auto.AutoRootBootReceiver"
+            android:exported="false"
+            android:enabled="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Shizuku binder bridge: lets RootCore request shell access through the Shizuku app. -->
         <provider

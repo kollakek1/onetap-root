@@ -38,6 +38,12 @@ data class AppPreferences(
     /** Material You dynamic color on Android 12+; ignored on older releases. */
     val dynamicColor: Boolean = true,
     val language: AppLanguage = AppLanguage.fromLocale(),
+    /** Start OneTap Root automatically after boot and obtain root in the background. */
+    val autoRootOnBoot: Boolean = false,
+    /** Immediately soft-reboot Android userspace after root is obtained. */
+    val softRebootAfterRoot: Boolean = false,
+    /** Host-owned: POST_NOTIFICATIONS state on Android 13+ (always true below 13). */
+    val notificationPermissionGranted: Boolean = true,
 )
 
 /**
@@ -61,6 +67,10 @@ data class OneTapRootActions(
     val onThemeModeChange: (ThemeMode) -> Unit = {},
     val onDynamicColorChange: (Boolean) -> Unit = {},
     val onLanguageChange: (AppLanguage) -> Unit = {},
+    /** Enables or disables automatic root after boot. */
+    val onAutoRootOnBootChange: (Boolean) -> Unit = {},
+    /** Enables or disables soft reboot right after root is obtained. */
+    val onSoftRebootAfterRootChange: (Boolean) -> Unit = {},
     /** Triggers the Shizuku runtime-permission dialog (or waits for the binder first). */
     val onRequestShizukuPermission: () -> Unit = {},
     /** Re-checks Shizuku installed/binder/permission state. */

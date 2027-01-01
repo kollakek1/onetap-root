@@ -241,6 +241,38 @@ class UiBridgeTest {
     }
 
     @Test
+    fun `preferences map automation flags and notification permission with safe defaults`() {
+        val defaults = UiBridge.toAppPreferences(AppSettings())
+        assertFalse(defaults.autoRootOnBoot)
+        assertFalse(defaults.softRebootAfterRoot)
+        assertTrue(defaults.notificationPermissionGranted)
+        assertTrue(defaults.dynamicColor)
+
+        val prefs = UiBridge.toAppPreferences(
+            AppSettings(
+                themeMode = ThemeMode.DARK,
+                language = AppLanguage.EN,
+                autoRootOnBoot = true,
+                softRebootAfterRoot = true,
+            ),
+            dynamicColor = false,
+            notificationPermissionGranted = false,
+        )
+        assertEquals(UiThemeMode.DARK, prefs.themeMode)
+        assertEquals(UiLanguage.EN, prefs.language)
+        assertFalse(prefs.dynamicColor)
+        assertTrue(prefs.autoRootOnBoot)
+        assertTrue(prefs.softRebootAfterRoot)
+        assertFalse(prefs.notificationPermissionGranted)
+
+        // Source compatibility: the old 2-argument call still compiles and defaults to granted.
+        val legacy = UiBridge.toAppPreferences(AppSettings(autoRootOnBoot = true), false)
+        assertTrue(legacy.autoRootOnBoot)
+        assertFalse(legacy.softRebootAfterRoot)
+        assertTrue(legacy.notificationPermissionGranted)
+    }
+
+    @Test
     fun `actions bind view model methods and host callbacks`() {
         val store = InMemorySettingsStore()
         val provider = FakeDeviceInfoProvider()
@@ -290,6 +322,42 @@ class UiBridgeTest {
         actions.onClearHistory()
         assertTrue(historyCleared)
         actions.onCancelRoot() // no-op when idle, must not throw
+
+        // Automation toggles are bound to the ViewModel and persist via the settings store.
+        actions.onAutoRootOnBootChange(true)
+        actions.onSoftRebootAfterRootChange(true)
+        assertTrue(vm.state.value.settings.autoRootOnBoot)
+        assertTrue(vm.state.value.settings.softRebootAfterRoot)
+        assertTrue(store.load().autoRootOnBoot)
+        assertTrue(store.load().softRebootAfterRoot)
+        val withAutomation = UiBridge.toAppPreferences(vm.state.value.settings, dynamicColor)
+        assertTrue(withAutomation.autoRootOnBoot)
+        assertTrue(withAutomation.softRebootAfterRoot)
+    }
+
+    @Test
+    fun `actions allow the host to own the auto root toggle callback`() {
+        val store = InMemorySettingsStore()
+        val vm = RootViewModel(
+            RootEngine { RootRunResult.Failure(RootError(RootErrorCode.UNKNOWN, "x"), false) },
+            FakeDeviceInfoProvider(),
+            store,
+            CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        ) { 1_000L }
+        var hooked: Boolean? = null
+        val actions = UiBridge.actions(
+            viewModel = vm,
+            onAutoRootOnBootChange = { enabled ->
+                hooked = enabled
+                vm.setAutoRootOnBoot(enabled)
+            },
+            onSoftRebootAfterRootChange = { vm.setSoftRebootAfterRoot(it) },
+        )
+        actions.onAutoRootOnBootChange(true)
+        assertEquals(true, hooked)
+        assertTrue(store.load().autoRootOnBoot)
+        actions.onSoftRebootAfterRootChange(true)
+        assertTrue(store.load().softRebootAfterRoot)
     }
 
     @Test

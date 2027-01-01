@@ -2,6 +2,7 @@ package com.onetap.root.core
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.onetap.root.core.auto.AutoRootRuntime
 import com.onetap.root.core.data.DeviceInfoProvider
 import com.onetap.root.core.data.InMemorySettingsStore
 import com.onetap.root.core.data.ReadyShizukuStatusProvider
@@ -103,6 +104,7 @@ class RootViewModel internal constructor(
     private var modulesRefreshJob: Job? = null
     private var modulesConnectJob: Job? = null
     private var modulesActionJob: Job? = null
+    private var autoRebootJob: Job? = null
     private var modulesToken: Long = 0
     private var rootAccessJob: Job? = null
     private var rootAccessActionJob: Job? = null
@@ -176,6 +178,11 @@ class RootViewModel internal constructor(
     fun startRoot() {
         val snapshot = _state.value
         if (snapshot.isRunning) return
+        if (AutoRootRuntime.isRunning) {
+            // The boot foreground service is already running the pipeline in this process.
+            appendLog(LogLevel.WARN, "Auto root is already running in the background; wait for it to finish.")
+            return
+        }
         if (snapshot.isRootActive) {
             appendLog(LogLevel.INFO, "Root session is already active; nothing to do.")
             return
@@ -267,6 +274,8 @@ class RootViewModel internal constructor(
         modulesConnectJob = null
         modulesActionJob?.cancel()
         modulesActionJob = null
+        autoRebootJob?.cancel()
+        autoRebootJob = null
         modulesToken++
         rootAccessJob?.cancel()
         rootAccessJob = null
@@ -291,6 +300,12 @@ class RootViewModel internal constructor(
     fun setThemeMode(mode: ThemeMode) = updateSettings { it.copy(themeMode = mode) }
 
     fun setLanguage(language: AppLanguage) = updateSettings { it.copy(language = language) }
+
+    /** Persists the "Auto root after reboot" toggle (opt-in, default off). */
+    fun setAutoRootOnBoot(enabled: Boolean) = updateSettings { it.copy(autoRootOnBoot = enabled) }
+
+    /** Persists the "Soft reboot after root" toggle (opt-in, default off). */
+    fun setSoftRebootAfterRoot(enabled: Boolean) = updateSettings { it.copy(softRebootAfterRoot = enabled) }
 
     /** Hides the result card for the current finished run (state itself is kept). */
     fun dismissResult() {
@@ -339,6 +354,11 @@ class RootViewModel internal constructor(
                         vectorAvailable = scan.vectorAvailable,
                         vectorVersion = scan.vectorVersion,
                         availableScopes = scan.availableScopes,
+                        // Keep soft-reboot flags: a rescan triggered right after success must
+                        // not wipe "soft reboot requested" set by the automatic post-root reboot.
+                        rebootRequested = st.modules.rebootRequested,
+                        pendingReboot = st.modules.pendingReboot,
+                        rebooting = st.modules.rebooting,
                     ),
                 )
             }
@@ -815,6 +835,9 @@ class RootViewModel internal constructor(
                 )
                 rootSessionStore?.readBootId()?.let { rootSessionStore.markRootActive(it) }
                 refreshDevice()
+                // Optional opt-in: immediately soft-reboot Android userspace so KernelSU module
+                // scripts, AOD, Vector and Xposed modules are picked up (root survives).
+                requestSoftRebootAfterRoot()
             }
             is RootRunResult.Failure -> {
                 val error = result.error
@@ -837,6 +860,57 @@ class RootViewModel internal constructor(
                     refreshDevice()
                 }
             }
+        }
+    }
+
+    /**
+     * Opt-in automation: after a successful manual run, immediately request the clean userspace
+     * soft reboot (kills stale Vector/Zygisk daemons, then `ksud soft-reboot` via Shizuku). Root
+     * and the success state are preserved if the reboot command fails. No-op for the default
+     * settings and for runs that did not reach SUCCESS (already-rooted no-ops never get here).
+     */
+    private fun requestSoftRebootAfterRoot() {
+        val controller = moduleController ?: return
+        if (!_state.value.settings.softRebootAfterRoot) return
+        val token = modulesToken
+        autoRebootJob?.cancel()
+        appendLog(LogLevel.INFO, "Root obtained. Soft-rebooting Android…")
+        _state.update { st ->
+            st.copy(
+                modules = st.modules.copy(
+                    rebooting = true,
+                    lastActionError = null,
+                    rebootRequested = false,
+                ),
+            )
+        }
+        autoRebootJob = scope.launch {
+            val requested = try {
+                controller.softReboot()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                false
+            }
+            if (token != modulesToken) return@launch
+            _state.update { st ->
+                st.copy(
+                    modules = st.modules.copy(
+                        rebooting = false,
+                        rebootRequested = requested,
+                        pendingReboot = if (requested) false else st.modules.pendingReboot,
+                        lastActionError = if (requested) null else "Soft reboot command failed",
+                    ),
+                )
+            }
+            appendLog(
+                if (requested) LogLevel.SUCCESS else LogLevel.WARN,
+                if (requested) {
+                    "Soft reboot requested (root is preserved)"
+                } else {
+                    "Soft reboot failed (root stays active; reboot Android manually if needed)"
+                },
+            )
         }
     }
 

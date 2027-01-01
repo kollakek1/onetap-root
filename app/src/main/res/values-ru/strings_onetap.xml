@@ -148,6 +148,15 @@
     <string name="ot_settings_language_desc">Применяется сразу</string>
     <string name="ot_lang_russian">Русский</string>
     <string name="ot_lang_english">English</string>
+    <string name="ot_settings_automation">Автоматизация</string>
+    <string name="ot_settings_auto_root">Автозапуск после перезагрузки</string>
+    <string name="ot_settings_auto_root_desc">После перезагрузки OneTap Root запустится сам и получит временный Root, как только Shizuku будет запущен и разрешён. Ход выполнения показывается в уведомлении.</string>
+    <string name="ot_settings_auto_root_notifications_off">Уведомления запрещены — разрешите их, чтобы видеть ход получения Root</string>
+    <string name="ot_settings_auto_root_hint_title">Об автозапуске</string>
+    <string name="ot_settings_auto_root_hint_shizuku">Для автозапуска Shizuku должен быть запущен после перезагрузки — иначе запуск пропускается.</string>
+    <string name="ot_settings_auto_root_hint_autostart">Работает только на поддерживаемой сборке iQOO Neo10 PD2425. В OriginOS разрешите автозапуск OneTap Root (iManager → Автозапуск), иначе система может заблокировать boot-сервис.</string>
+    <string name="ot_settings_soft_reboot">Мягкая перезагрузка после получения Root</string>
+    <string name="ot_settings_soft_reboot_desc">Сразу перезагрузит Android userspace, чтобы система подхватила AOD, модули и Vector. Root сохраняется.</string>
     <string name="ot_settings_security">Примечания по безопасности</string>
     <string name="ot_settings_sec_reboot">Root и SELinux permissive действуют только до перезагрузки.</string>
     <string name="ot_settings_sec_bootloader">Загрузчик остаётся заблокированным, данные не затрагиваются.</string>

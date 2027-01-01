@@ -149,6 +149,15 @@
     <string name="ot_settings_language_desc">Applied immediately</string>
     <string name="ot_lang_russian">Русский</string>
     <string name="ot_lang_english">English</string>
+    <string name="ot_settings_automation">Automation</string>
+    <string name="ot_settings_auto_root">Auto root after reboot</string>
+    <string name="ot_settings_auto_root_desc">After reboot OneTap Root starts itself and obtains temporary root as soon as Shizuku is running with permission. Progress is shown in a notification.</string>
+    <string name="ot_settings_auto_root_notifications_off">Notifications are disabled — allow them to see root progress</string>
+    <string name="ot_settings_auto_root_hint_title">Auto root notes</string>
+    <string name="ot_settings_auto_root_hint_shizuku">Auto root needs Shizuku to be started after reboot; otherwise the run is skipped.</string>
+    <string name="ot_settings_auto_root_hint_autostart">Works only on the supported iQOO Neo10 PD2425 build. On OriginOS allow autostart for OneTap Root (iManager → Autostart), otherwise the system may block the boot service.</string>
+    <string name="ot_settings_soft_reboot">Soft reboot after root</string>
+    <string name="ot_settings_soft_reboot_desc">Immediately restarts Android userspace so the system picks up AOD, modules and Vector. Root is preserved.</string>
     <string name="ot_settings_security">Security notes</string>
     <string name="ot_settings_sec_reboot">Root and SELinux permissive last only until reboot.</string>
     <string name="ot_settings_sec_bootloader">The bootloader stays locked and your data is untouched.</string>
